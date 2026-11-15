@@ -109,6 +109,9 @@ class AutomationInput(BaseModel):
     enabled: bool = True
     trigger: Trigger
     action: Action
+    only_when_home: bool = Field(
+        False, description="Skip scheduled runs while presence says nobody is home"
+    )
 
 
 class Automation(AutomationInput):

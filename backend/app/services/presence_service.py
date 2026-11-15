@@ -221,6 +221,12 @@ class PresenceService:
         ]
         return PresenceStatus(settings=self._settings, anyone_home=self._anyone_home, people=people)
 
+    def anyone_home(self) -> bool | None:
+        """True / False, or None when presence is off or has not been measured yet."""
+        if not self._settings.enabled or not self._settings.people:
+            return None
+        return self._anyone_home
+
     async def update(self, settings: PresenceSettings) -> PresenceStatus:
         if settings.on_arrive == "scene":
             if not settings.arrive_scene_id:

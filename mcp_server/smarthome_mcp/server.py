@@ -540,6 +540,7 @@ async def create_automation(
     days: list[str] | None = None,
     fade_minutes: int = Field(15, ge=1, le=120),
     cloudy_earlier_minutes: int = 0,
+    only_when_home: bool = False,
 ) -> dict[str, Any]:
     """Create a scheduled automation (local time of the home computer).
 
@@ -555,6 +556,7 @@ async def create_automation(
         offset_minutes: For sunrise/sunset: minutes before (negative) or after (positive).
         cloudy_earlier_minutes: For sunset: run this much earlier when the forecast is cloudy.
         days: e.g. ["weekdays"], ["weekend"], ["mon", "fri"]; default every day.
+        only_when_home: Skip the run when presence (phones on the Wi-Fi) says nobody is home.
 
     Examples: "every day at sunset turn on the living room" → when="sunset", action="turn_on",
     target="living room"; "wake me up at 07:00 on weekdays" → when="07:00", action="wake_up_fade",
@@ -610,7 +612,9 @@ async def create_automation(
                     command = {"type": "set_color_temperature", "kelvin": kelvin}
                 body_action = {"type": "command", "target": target_spec, "command": command}
 
-        created = await client().create_automation({"name": name, "trigger": trigger, "action": body_action})
+        created = await client().create_automation(
+            {"name": name, "trigger": trigger, "action": body_action, "only_when_home": only_when_home}
+        )
         names, rooms, scenes_map = await _automation_context()
     except BackendError as err:
         raise _tool_error(err) from None

@@ -160,6 +160,36 @@ def test_scheduler_tick_runs_due_automations(client: TestClient) -> None:
     assert service.get(automation["id"]).next_run_at > due
 
 
+def test_only_when_home_skips_when_nobody_is_home(client: TestClient) -> None:
+    ids = register_all(client)
+    automation = _create(client, {
+        "name": "Πρωί",
+        "trigger": {"type": "time", "time": "07:00"},
+        "action": {"type": "command", "target": {"kind": "all"}, "command": {"type": "set_power", "on": True}},
+        "only_when_home": True,
+    })
+    assert automation["only_when_home"] is True
+    service = client.app.state.automation_service
+    home: list[bool | None] = [False]
+    service.anyone_home = lambda: home[0]
+    due = datetime.fromisoformat(automation["next_run_at"])
+    client.portal.call(service._tick, due + timedelta(seconds=1))
+    result = service.get(automation["id"]).last_result
+    assert result["outcome"] == "nothing_to_do" and "nobody" in result["message"]
+    assert client.get(f"/api/devices/{ids['Desk Bar']}", headers=AUTH).json()["runtime"]["state"]["power"] is False
+    # presence unknown / off -> runs as usual
+    home[0] = None
+    due = service.get(automation["id"]).next_run_at
+    client.portal.call(service._tick, due + timedelta(seconds=1))
+    for _ in range(50):
+        if client.get(f"/api/devices/{ids['Desk Bar']}", headers=AUTH).json()["runtime"]["state"]["power"]:
+            break
+        client.portal.call(automation_module.asyncio.sleep, 0.02)
+    assert client.get(f"/api/devices/{ids['Desk Bar']}", headers=AUTH).json()["runtime"]["state"]["power"] is True
+    # stored and read back
+    assert client.get("/api/automations", headers=AUTH).json()[0]["only_when_home"] is True
+
+
 def test_fade_wake_up_light(client: TestClient, monkeypatch) -> None:
     async def instant(_seconds: float) -> None:
         return None

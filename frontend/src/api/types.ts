@@ -150,6 +150,7 @@ export interface AutomationInput {
   enabled: boolean;
   trigger: Trigger;
   action: AutomationAction;
+  only_when_home?: boolean;
 }
 
 export interface Automation extends AutomationInput {

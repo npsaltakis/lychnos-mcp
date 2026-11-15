@@ -118,6 +118,8 @@ class AutomationService:
         self._loop_task: asyncio.Task[None] | None = None
         self._running: dict[str, asyncio.Task[None]] = {}
         self.cloud_cover: Callable[[datetime], int | None] | None = None  # set by the weather service
+        # set by the presence service: True / False, or None when presence is off or not known yet
+        self.anyone_home: Callable[[], bool | None] | None = None
 
     # ------------------------------------------------------------------ lifecycle
 
@@ -231,6 +233,14 @@ class AutomationService:
             )
             if automation.id in self._running:
                 log.info("automation still running, skipped", extra={"ctx": {"automation": automation.name}})
+                continue
+            if automation.only_when_home and self.anyone_home is not None and self.anyone_home() is False:
+                log.info("automation skipped, nobody home", extra={"ctx": {"automation": automation.name}})
+                await self._record(
+                    automation.id,
+                    {"outcome": BatchOutcome.NOTHING_TO_DO.value, "message": "Skipped: nobody was home"},
+                    notify=False,
+                )
                 continue
             self._spawn(automation, reason="schedule")
 
@@ -370,7 +380,7 @@ class AutomationService:
             return [device] if device.registered else []
         return self._devices.devices_in(target.id if target.kind == "room" else None)
 
-    async def _record(self, automation_id: str, result: dict[str, Any]) -> None:
+    async def _record(self, automation_id: str, result: dict[str, Any], *, notify: bool = True) -> None:
         automation = self._automations.get(automation_id)
         if automation is None:
             return
@@ -379,7 +389,8 @@ class AutomationService:
         self._automations[automation_id] = updated
         await self._repo.save(updated)
         self._changed()
-        self._bus.publish(EventType.AUTOMATION_RAN, {"id": automation_id, "name": automation.name, **result})
+        if notify:
+            self._bus.publish(EventType.AUTOMATION_RAN, {"id": automation_id, "name": automation.name, **result})
 
     # ------------------------------------------------------------------ helpers
 

@@ -30,6 +30,7 @@ interface Form {
   kelvin: number;
   fadeMinutes: number;
   fadeWhite: boolean;
+  onlyHome: boolean;
 }
 
 const KINDS: Kind[] = ["scene", "on", "off", "color", "brightness", "white", "fade", "fadeOut"];
@@ -49,6 +50,7 @@ const EMPTY: Form = {
   kelvin: 2700,
   fadeMinutes: 15,
   fadeWhite: true,
+  onlyHome: false,
 };
 
 function targetToString(target: Target): string {
@@ -62,7 +64,7 @@ function stringToTarget(s: string): Target {
 }
 
 function fromAutomation(a: Automation): Form {
-  const f: Form = { ...EMPTY, name: a.name, days: a.trigger.days };
+  const f: Form = { ...EMPTY, name: a.name, days: a.trigger.days, onlyHome: !!a.only_when_home };
   if (a.trigger.type === "time") f.time = a.trigger.time;
   else {
     f.when = a.trigger.event;
@@ -130,7 +132,7 @@ function toInput(f: Form, enabled: boolean): AutomationInput {
             : { type: "set_color_temperature", kelvin: f.kelvin };
     action = { type: "command", target, command };
   }
-  return { name: f.name.trim(), enabled, trigger, action };
+  return { name: f.name.trim(), enabled, trigger, action, only_when_home: f.onlyHome };
 }
 
 function Editor({ initial, location, onDone }: { initial: Automation | null; location: Location | null; onDone: () => void }) {
@@ -319,6 +321,14 @@ function Editor({ initial, location, onDone }: { initial: Automation | null; loc
         )}
       </fieldset>
 
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-0.5 size-4 accent-amber-400" checked={f.onlyHome} onChange={(e) => set({ onlyHome: e.target.checked })} />
+        <span>
+          {tr("auto.onlyHome")}
+          <span className="block text-muted">{tr("auto.onlyHomeHint")}</span>
+        </span>
+      </label>
+
       <div className="flex justify-end gap-2">
         <Button variant="ghost" onClick={onDone}>
           {tr("common.cancel")}
@@ -358,7 +368,7 @@ function describe(a: Automation, names: Record<string, string>, rooms: Record<st
       what = `${verb} · ${target}`;
     }
   }
-  return `${when} · ${describeDays(a.trigger.days)} · ${what}`;
+  return `${when} · ${describeDays(a.trigger.days)} · ${what}${a.only_when_home ? ` · ${t("auto.onlyHomeShort")}` : ""}`;
 }
 
 export function Automations() {

@@ -100,6 +100,9 @@ MIGRATIONS: list[str] = [
     """
     ALTER TABLE weighings ADD COLUMN scale TEXT;
     """,
+    """
+    ALTER TABLE automations ADD COLUMN only_when_home INTEGER NOT NULL DEFAULT 0;
+    """,
 ]
 
 

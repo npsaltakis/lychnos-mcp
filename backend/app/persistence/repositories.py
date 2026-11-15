@@ -185,11 +185,12 @@ class AutomationRepository:
     async def save(self, automation: Automation) -> None:
         await self._db.conn.execute(
             """
-            INSERT INTO automations (id, name, enabled, trigger, action, last_run_at, last_result, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO automations (id, name, enabled, trigger, action, last_run_at, last_result, created_at, updated_at,
+                                     only_when_home)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
                 name=excluded.name, enabled=excluded.enabled, trigger=excluded.trigger, action=excluded.action,
-                last_run_at=excluded.last_run_at, last_result=excluded.last_result, updated_at=excluded.updated_at
+                only_when_home=excluded.only_when_home, last_run_at=excluded.last_run_at, last_result=excluded.last_result, updated_at=excluded.updated_at
             """,
             (
                 automation.id,
@@ -201,6 +202,7 @@ class AutomationRepository:
                 json.dumps(automation.last_result) if automation.last_result is not None else None,
                 automation.created_at.isoformat(),
                 automation.updated_at.isoformat(),
+                int(automation.only_when_home),
             ),
         )
         await self._db.conn.commit()
@@ -223,6 +225,7 @@ class AutomationRepository:
                 "last_result": json.loads(row["last_result"]) if row["last_result"] else None,
                 "created_at": row["created_at"],
                 "updated_at": row["updated_at"],
+                "only_when_home": bool(row["only_when_home"]),
             }
         )
 

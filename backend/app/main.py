@@ -130,6 +130,7 @@ def create_app(
             presence_scanner,
         )
         app.state.presence_service = presence_service
+        automation_service.anyone_home = presence_service.anyone_home
         scale_service = ScaleService(SettingsRepository(db), WeighingRepository(db), bus, scale_scan)  # type: ignore[arg-type]
         app.state.scale_service = scale_service
 
