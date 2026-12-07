@@ -10,7 +10,7 @@ def run() -> None:
     settings = get_settings()
     settings.validate_exposure()
     uvicorn.run(
-        create_app(settings),
+        create_app(settings, watchdog=True),
         host=settings.host,
         port=settings.port,
         log_config=None,  # our own JSON logging is configured in the app lifespan

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import threading
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -34,6 +35,7 @@ log = logging.getLogger(__name__)
 
 SETTINGS_KEY = "scale"
 RETRY_S = 60.0
+SCAN_START_TIMEOUT_S = 30.0  # the scanner must be listening by then, else it counts as stuck
 SAME_WEIGHING_S = 120.0  # a second "final" packet within this window is the same weighing
 XIAOMI_V2_UUID = "0000181b-0000-1000-8000-00805f9b34fb"
 XIAOMI_V1_UUID = "0000181d-0000-1000-8000-00805f9b34fb"
@@ -182,18 +184,94 @@ class ScaleUpdate(BaseModel):
     room_id: str | None = None
 
 
-async def bleak_scan(callback: AdvCallback) -> None:
-    """Listen to BLE advertisements forever (raises if there is no Bluetooth adapter)."""
+ScanSession = Callable[[AdvCallback, Callable[[], None], asyncio.Event], Coroutine[Any, Any, None]]
+
+
+async def _bleak_session(emit: AdvCallback, started: Callable[[], None], stop: asyncio.Event) -> None:
+    """Runs on the scan thread: listen to BLE advertisements until ``stop`` is set."""
     from bleak import BleakScanner
 
     def on_adv(device: Any, adv: Any) -> None:
-        callback(
+        emit(
             device.address, adv.local_name or device.name or "",
             dict(adv.manufacturer_data), {k.lower(): v for k, v in adv.service_data.items()},
         )
 
     async with BleakScanner(on_adv):
-        await asyncio.Event().wait()
+        started()
+        await stop.wait()
+
+
+_scan_thread: threading.Thread | None = None
+
+
+async def bleak_scan(
+    callback: AdvCallback,
+    *,
+    session: ScanSession = _bleak_session,
+    start_timeout: float = SCAN_START_TIMEOUT_S,
+) -> None:
+    """Listen to BLE advertisements forever (raises if there is no Bluetooth adapter).
+
+    The scanner runs on a thread of its own with its own event loop. Right after Windows resumes
+    from hibernation the Bluetooth adapter may not be ready, and a WinRT call can then hang
+    without ever returning; on the backend's loop that froze the whole backend before it opened
+    its port. Here only the scale stops: a scanner that is not listening within ``start_timeout``
+    raises, and no new one starts while the stuck thread is still alive.
+    """
+    global _scan_thread
+    if _scan_thread is not None and _scan_thread.is_alive():
+        raise RuntimeError("the previous Bluetooth scan is still stuck")
+
+    main = asyncio.get_running_loop()
+    loop = asyncio.new_event_loop()
+    stop = asyncio.Event()
+    started = asyncio.Event()
+    done: asyncio.Future[None] = main.create_future()
+    done.add_done_callback(lambda f: f.cancelled() or f.exception())  # never "not retrieved"
+
+    def to_main(fn: Callable[..., object], *args: object) -> None:
+        try:
+            main.call_soon_threadsafe(fn, *args)
+        except RuntimeError:  # the backend's loop is already closed
+            pass
+
+    def finish(exc: BaseException | None) -> None:
+        if done.done():
+            return
+        if exc is None:
+            done.set_result(None)
+        else:
+            done.set_exception(exc)
+
+    def run() -> None:
+        exc: BaseException | None = None
+        asyncio.set_event_loop(loop)
+        try:
+            loop.run_until_complete(
+                session(lambda *a: to_main(callback, *a), lambda: to_main(started.set), stop)
+            )
+        except BaseException as error:  # noqa: BLE001 - handed to the waiting coroutine
+            exc = error
+        finally:
+            loop.close()
+        to_main(finish, exc)
+
+    thread = threading.Thread(target=run, name="ble-scan", daemon=True)
+    _scan_thread = thread
+    thread.start()
+    try:
+        waiter = asyncio.ensure_future(started.wait())
+        await asyncio.wait({waiter, done}, timeout=start_timeout, return_when=asyncio.FIRST_COMPLETED)
+        waiter.cancel()
+        if not started.is_set() and not done.done():
+            raise TimeoutError(f"the Bluetooth scanner did not start within {start_timeout:.0f} s")
+        await done
+    finally:
+        try:
+            loop.call_soon_threadsafe(stop.set)
+        except RuntimeError:  # the scan thread already finished
+            pass
 
 
 @dataclass

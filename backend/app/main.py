@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator, Iterable
 from contextlib import asynccontextmanager
@@ -21,6 +22,7 @@ from app.core.errors import AppError, NotFoundError
 from app.core.logging import setup_logging
 from app.core.passwords import PasswordStore
 from app.core.security import load_or_create_token
+from app.core.watchdog import LoopWatchdog
 from app.persistence.database import Database
 from app.persistence.repositories import (
     ActivityRepository,
@@ -62,8 +64,12 @@ def create_app(
     presence_scanner: object | None = None,
     weather_enabled: bool = True,
     scale_scan: object | None = None,
+    watchdog: bool = False,
 ) -> FastAPI:
-    """Build the app. ``providers`` / ``secret_store`` override the real ones (used by tests)."""
+    """Build the app. ``providers`` / ``secret_store`` override the real ones (used by tests).
+
+    ``watchdog`` restarts the process when its event loop freezes (``python -m app`` turns it on).
+    """
     settings = settings or get_settings()
     secrets_backend: SecretStore = secret_store or KeyringSecretStore()
     settings.validate_exposure()
@@ -71,6 +77,9 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         setup_logging(settings.log_level, settings.log_dir if settings.log_to_file else None)
+        loop_watchdog = LoopWatchdog(asyncio.get_running_loop()) if watchdog else None
+        if loop_watchdog is not None:
+            loop_watchdog.start()
         app.state.settings = settings
         app.state.api_token = (
             settings.api_token.get_secret_value()
@@ -160,9 +169,13 @@ def create_app(
             "backend started",
             extra={"ctx": {"host": settings.host, "port": settings.port, "version": __version__}},
         )
+        if loop_watchdog is not None:
+            loop_watchdog.mark_started()
         try:
             yield
         finally:
+            if loop_watchdog is not None:
+                loop_watchdog.stop()
             await telegram_bot.stop()
             await effect_service.stop(log_it=False)
             await notification_service.stop()
