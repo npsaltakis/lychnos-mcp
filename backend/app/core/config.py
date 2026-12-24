@@ -39,7 +39,7 @@ class Settings(BaseSettings):
 
     # --- network / exposure
     host: str = "127.0.0.1"
-    port: int = Field(3000, ge=1, le=65535)
+    port: int = Field(3100, ge=1, le=65535)
     allow_remote: bool = False
     allowed_hosts: list[str] = Field(default_factory=list)
     cors_origins: list[str] = Field(

@@ -141,7 +141,7 @@ The name is also an acronym of what the project is:
   | ntfy | Install the ntfy app, subscribe to the (random) topic shown in Settings. Anyone who knows the topic name can read it, so keep it random. |
   | Telegram | Create a bot with @BotFather, send `/start` to it, paste the token and press *Find chat*. |
   | Email | SMTP server, port, user, App Password, sender and recipient. |
-  | Browser | *Enable in this browser*. Needs a secure context: `http://127.0.0.1:3000` on this PC, or HTTPS (e.g. Tailscale) on a phone. |
+  | Browser | *Enable in this browser*. Needs a secure context: `http://127.0.0.1:3100` on this PC, or HTTPS (e.g. Tailscale) on a phone. |
 
   Viber and WhatsApp are not supported: Viber bots now require a paid commercial agreement, and WhatsApp needs a
   Meta Business account, a separate phone number and paid template messages.
@@ -239,7 +239,7 @@ flowchart LR
   CD -- stdio --> MCP[MCP server<br/>smarthome_mcp]
   UI -- REST + WebSocket<br/>session cookie --> API
   MCP -- REST<br/>bearer token --> API
-  subgraph Backend [FastAPI backend · 127.0.0.1:3000]
+  subgraph Backend [FastAPI backend · 127.0.0.1:3100]
     API[API + auth] --> DS[DeviceService<br/>validation · locks · confirmation]
     DS --> SS[StateStore<br/>confirmed vs pending]
     SS --> BUS[EventBus → WebSocket]
@@ -308,7 +308,7 @@ cp .env.example backend/.env                       # non-secret settings only
 bash scripts/run-backend.sh
 ```
 
-Open **http://127.0.0.1:3000**, log in, go to **Devices → Search the network** and enable the lights you want
+Open **http://127.0.0.1:3100**, log in, go to **Devices → Search the network** and enable the lights you want
 to control. Only registered devices accept commands, from the dashboard and from Claude.
 
 > Linux firewall: if `ufw` is enabled, allow the discovery replies from your LAN, e.g.
@@ -425,10 +425,10 @@ backend; the others use it over the network.
    Restart the backend.
 2. **Firewall on the hub**:
    - Windows: the Wi-Fi network must be **Private** (Settings → Network & internet → Wi-Fi → your network →
-     *Private network*). Allow Python when Windows asks, or add an inbound rule for TCP 3000 on Private networks only.
-   - Linux: `sudo ufw allow from 192.168.1.0/24 to any port 3000 proto tcp`.
+     *Private network*). Allow Python when Windows asks, or add an inbound rule for TCP 3100 on Private networks only.
+   - Linux: `sudo ufw allow from 192.168.1.0/24 to any port 3100 proto tcp`.
 3. **Give the hub a fixed IP**: create a DHCP reservation for it in your router, or its address may change.
-4. **Dashboard from another computer or phone**: open `http://192.168.1.19:3000` and log in with the password.
+4. **Dashboard from another computer or phone**: open `http://192.168.1.19:3100` and log in with the password.
 5. **Claude on another computer**: point its MCP server at the hub with the hub's **API token** (see below):
    ```json
    {
@@ -437,7 +437,7 @@ backend; the others use it over the network.
          "command": "/path/to/smart-home-control/.venv/bin/python",
          "args": ["-m", "smarthome_mcp"],
          "env": {
-           "SHC_API_URL": "http://192.168.1.19:3000",
+           "SHC_API_URL": "http://192.168.1.19:3100",
            "SHC_API_TOKEN": "<the hub's API token>"
          }
        }
@@ -459,7 +459,7 @@ work or your phone, needs no router port forwarding, and the backend **stays bou
 1. Install Tailscale on the hub and on every device that should have access, and log in with the same account.
 2. On the hub, publish the backend to your tailnet only (not to the internet):
    ```bash
-   tailscale serve --bg 3000
+   tailscale serve --bg 3100
    ```
    Tailscale prints the address, e.g. `https://desktop.your-tailnet.ts.net`.
 3. On the hub, add that name to `backend/.env` and restart the backend:
@@ -535,7 +535,7 @@ All settings are environment variables with the `SHC_` prefix (or `backend/.env`
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `SHC_HOST` / `SHC_PORT` | `127.0.0.1` / `3000` | Bind address |
+| `SHC_HOST` / `SHC_PORT` | `127.0.0.1` / `3100` | Bind address |
 | `SHC_ENABLED_PROVIDERS` | `[]` | e.g. `["govee_lan","ewelink_lan","yeelight_lan","wiz_lan","shelly_lan"]` |
 | `SHC_LAN_INTERFACE_IP` | auto | PC LAN IPv4 for multicast discovery |
 | `SHC_POLL_INTERVAL_S` | `30` | State refresh for non-push devices |
@@ -543,7 +543,7 @@ All settings are environment variables with the `SHC_` prefix (or `backend/.env`
 | `SHC_COMMAND_TIMEOUT_S` | `5` | Per-command timeout, including confirmation |
 | `SHC_SESSION_TTL_HOURS` | `168` | Dashboard session lifetime |
 | `SHC_ALLOW_REMOTE` / `SHC_ALLOWED_HOSTS` | `false` / `[]` | Required to expose beyond localhost |
-| `SHC_API_URL` *(MCP server)* | `http://127.0.0.1:3000` | Backend the MCP server talks to |
+| `SHC_API_URL` *(MCP server)* | `http://127.0.0.1:3100` | Backend the MCP server talks to |
 | `SHC_API_TOKEN` *(MCP server)* | token file | Token for a backend on another computer |
 
 ## Project structure
@@ -590,7 +590,7 @@ The dashboard, scenes, *All lights* and all MCP tools work with the new devices 
 cd backend;     ..\.venv\Scripts\python.exe -m pytest -q
 # MCP server tests
 cd mcp_server;  ..\.venv\Scripts\python.exe -m pytest -q
-# dashboard with hot reload (proxies /api to the backend on :3000)
+# dashboard with hot reload (proxies /api to the backend on :3100)
 cd frontend;    npm run dev      # http://127.0.0.1:5173
 ```
 

@@ -13,7 +13,7 @@ function Get-BackendPort {
         $line = Get-Content $envFile | Where-Object { $_ -match '^\s*SHC_PORT\s*=\s*(\d+)' } | Select-Object -First 1
         if ($line -and $line -match '(\d+)\s*$') { return [int]$Matches[1] }
     }
-    return 3000
+    return 3100
 }
 
 function Get-BackendProcess {

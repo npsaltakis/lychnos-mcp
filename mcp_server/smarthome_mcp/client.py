@@ -8,7 +8,7 @@ from typing import Any
 
 import httpx
 
-DEFAULT_URL = "http://127.0.0.1:3000"
+DEFAULT_URL = "http://127.0.0.1:3100"
 
 
 class BackendError(Exception):

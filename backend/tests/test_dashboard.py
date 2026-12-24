@@ -10,13 +10,13 @@ from tests.conftest import TOKEN
 from tests.fakes import FakeProvider
 
 PASSWORD = "correct horse battery"
-ORIGIN = {"Origin": "http://127.0.0.1:3000"}
+ORIGIN = {"Origin": "http://127.0.0.1:3100"}
 
 
 @pytest.fixture
 def web(settings: Settings, provider: FakeProvider):
     PasswordStore(settings.password_path).set(PASSWORD)
-    with TestClient(create_app(settings, providers=[provider]), base_url="http://127.0.0.1:3000") as client:
+    with TestClient(create_app(settings, providers=[provider]), base_url="http://127.0.0.1:3100") as client:
         yield client
 
 
@@ -95,7 +95,7 @@ def test_websocket_with_session_cookie(web: TestClient) -> None:
 
 
 def test_no_password_means_no_login(settings: Settings, provider: FakeProvider) -> None:
-    with TestClient(create_app(settings, providers=[provider]), base_url="http://127.0.0.1:3000") as client:
+    with TestClient(create_app(settings, providers=[provider]), base_url="http://127.0.0.1:3100") as client:
         assert client.get("/api/auth/status").json()["password_set"] is False
         assert login(client).status_code == 409
 
