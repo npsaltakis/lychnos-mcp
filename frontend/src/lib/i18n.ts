@@ -509,13 +509,13 @@ const el = {
   "ntf.browser": "Ειδοποιήσεις browser",
   "ntf.browserDesc": "Ειδοποιήσεις από το ίδιο το dashboard, χωρίς επιπλέον εφαρμογή.",
   "ntf.browserUnsupported": "Αυτός ο browser δεν υποστηρίζει ειδοποιήσεις push.",
-  "ntf.browserHttps": "Χρειάζεται HTTPS. Στο PC άνοιξε το dashboard από http://127.0.0.1:3100. Στο κινητό θα δουλέψει μέσω Tailscale (HTTPS).",
+  "ntf.browserHttps": "Οι browsers τις επιτρέπουν μόνο με HTTPS, όχι όταν ανοίγεις το dashboard με την IP του. Χρησιμοποίησε Telegram, ntfy ή email.",
   "ntf.browserEnable": "Ενεργοποίηση σε αυτόν τον browser",
   "ntf.browserDisable": "Απενεργοποίηση σε αυτόν τον browser",
   "ntf.browserCount": "Εγγεγραμμένοι browsers: {n}",
   "ntf.browserOk": "Αυτός ο browser θα λαμβάνει ειδοποιήσεις",
   "ntf.pushNotSupported": "Ο browser δεν υποστηρίζει ειδοποιήσεις push",
-  "ntf.pushNeedsHttps": "Χρειάζεται HTTPS (ή άνοιγμα από αυτό το PC στο 127.0.0.1)",
+  "ntf.pushNeedsHttps": "Χρειάζεται HTTPS (ή άνοιγμα από την ίδια τη συσκευή που τρέχει το Lychnos)",
   "ntf.pushDenied": "Δεν δόθηκε άδεια για ειδοποιήσεις στον browser",
 } as const;
 
@@ -1012,13 +1012,13 @@ const en: Record<MessageKey, string> = {
   "ntf.browser": "Browser notifications",
   "ntf.browserDesc": "Notifications from the dashboard itself, no extra app.",
   "ntf.browserUnsupported": "This browser does not support push notifications.",
-  "ntf.browserHttps": "Needs HTTPS. On this PC open the dashboard at http://127.0.0.1:3100. On a phone it works through Tailscale (HTTPS).",
+  "ntf.browserHttps": "Browsers only allow these over HTTPS, not when the dashboard is opened by its IP address. Use Telegram, ntfy or email instead.",
   "ntf.browserEnable": "Enable in this browser",
   "ntf.browserDisable": "Disable in this browser",
   "ntf.browserCount": "Registered browsers: {n}",
   "ntf.browserOk": "This browser will receive notifications",
   "ntf.pushNotSupported": "This browser does not support push notifications",
-  "ntf.pushNeedsHttps": "Needs HTTPS (or opening it on this PC at 127.0.0.1)",
+  "ntf.pushNeedsHttps": "Needs HTTPS (or opening it on the device that runs Lychnos)",
   "ntf.pushDenied": "Notification permission was not granted",
 };
 
