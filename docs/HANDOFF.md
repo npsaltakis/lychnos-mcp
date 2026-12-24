@@ -1,5 +1,20 @@
 # HANDOFF
 
+## 2026-12-24 (βράδυ): το Lychnos μεταφέρθηκε στο UNO Q
+
+**Πού τρέχει:** μόνο στο UNO Q (Debian 13, Python 3.13.5, ARM64, 2 GB RAM), στο `~/lychnos-mcp`, ως systemd user service `smarthome-control` με linger. Στο PC το backend έκλεισε και το task `SmartHomeControl` αφαιρέθηκε (ήθελε δικαιώματα διαχειριστή, και μέχρι τότε το ξαναξεκινούσε μόνο του). Τα δεδομένα του PC μένουν στη θέση τους.
+
+**Τι έγινε:** SSH με κλειδί, δέσμευση IP στο router, `backend/.env` με `SHC_SECRET_STORE=file`, αντιγραφή βάσης, κωδικού και token, νέο κλειδί Sonoff από τον χρήστη. Το MCP (`.mcp.json` και Claude Desktop) δείχνει στην πλακέτα με `SHC_API_URL`.
+
+**Έλεγχοι:** Στην πλακέτα 129 backend tests passed. Sonoff και Govee επιβεβαίωσαν εντολή. Το Claude ανάβει φώτα μέσω της πλακέτας. Το `lychnos.local` αργεί περίπου 6 s από το PC, οπότε χρησιμοποιούμε την IP.
+**Δεν δοκιμάστηκαν:** ζύγισμα στη ζυγαριά (το Bluetooth ακούει).
+
+**Επόμενο βήμα:** δοκιμή ζυγαριάς, κλειδί Govee για music mode, ειδοποιήσεις, αντίγραφα στο PC (ενότητα «Πριν το αφήσεις μόνιμα» του οδηγού).
+**Ανοιχτό:** το `ewelink_setup` αδειάζει το `ewelink_devices.json` όταν ο λογαριασμός δεν έχει συσκευές. Καλύτερα να μην το αγγίζει.
+**Reboot:** η πλακέτα ανοίγει μόνη της με την ίδια IP, αλλά το backend ξεκινούσε 8 s πριν από το Wi-Fi και το Sonoff έμενε offline. Το `scripts/install-autostart.sh` βάζει πλέον `ExecStartPre` που περιμένει δίκτυο έως 5 λεπτά, και το ίδιο μπήκε στο unit της πλακέτας. Στο δεύτερο reboot περίμενε 46 s για το Wi-Fi. Το Sonoff βρέθηκε περίπου 45 s μετά την εκκίνηση του backend (έτρεχε και χειροκίνητη αναζήτηση mDNS, που ίσως βοήθησε)· αλλιώς το ξαναψάχνει μόνο του το `_watch_missing`.
+**Dashboard:** το μήνυμα στις ειδοποιήσεις browser δεν στέλνει πια στο `127.0.0.1` (`frontend/src/lib/i18n.ts`)· το νέο build είναι στην πλακέτα.
+**Commits:** όλα τα παραπάνω είναι στο `main`.
+
 ## 2026-12-24: έτοιμος ο κώδικας για το Arduino UNO Q
 
 **Branch:** `feat/file-secret-store`, με merge στο `main`.
