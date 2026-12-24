@@ -14,8 +14,13 @@ class FakeScanner:
     def __init__(self) -> None:
         self.present = True
         self.probed: list[list[str]] = []
+        self.pings = 0
+        self.wake_on_ping: int | None = None  # answer only on this ping (a sleeping phone)
 
     async def ping(self, ip: str) -> bool:
+        self.pings += 1
+        if self.wake_on_ping is not None:
+            return self.pings == self.wake_on_ping
         return self.present and ip == "192.168.1.50"
 
     async def probe(self, ips: list[str]) -> None:
@@ -49,6 +54,7 @@ def test_leave_switches_off_and_arrive_switches_on(client: TestClient) -> None:
     service = client.app.state.presence_service
     scanner = FakeScanner()
     service._scanner = scanner
+    service._confirm_wait_s = 0
     client.put("/api/settings/presence", json={
         "enabled": True, "people": [{"name": "Νίκος", "mac": PHONE}], "away_after_min": 10,
         "on_leave": "all_off", "on_arrive": "all_on", "arrive_only_dark": False,
@@ -61,8 +67,10 @@ def test_leave_switches_off_and_arrive_switches_on(client: TestClient) -> None:
     assert len(scanner.probed[0]) == 254  # first scan sweeps the subnet
 
     scanner.present = False
-    client.portal.call(service.scan, t0 + timedelta(minutes=5))
+    client.portal.call(service.scan, t0 + timedelta(minutes=2))
     assert scanner.probed[-1] == ["192.168.1.50"]  # later scans poke only the phone
+    client.portal.call(service.scan, t0 + timedelta(minutes=5))
+    assert len(scanner.probed[-1]) == 254  # unseen for a while: its IP may have changed
     assert _power(client, desk) is True  # not away yet
     client.portal.call(service.scan, t0 + timedelta(minutes=11))
     assert service.status(t0 + timedelta(minutes=11)).anyone_home is False
@@ -79,6 +87,7 @@ def test_since_tracks_arrival_and_leaving(client: TestClient) -> None:
     service = client.app.state.presence_service
     scanner = FakeScanner()
     service._scanner = scanner
+    service._confirm_wait_s = 0
     client.put("/api/settings/presence", json={
         "enabled": True, "people": [{"name": "Νίκος", "mac": PHONE}], "away_after_min": 10, "on_leave": "nothing",
     }, headers=AUTH)
@@ -90,3 +99,51 @@ def test_since_tracks_arrival_and_leaving(client: TestClient) -> None:
     client.portal.call(service.scan, t0 + timedelta(minutes=20))
     person = service.status(t0 + timedelta(minutes=20)).people[0]
     assert not person.home and person.since == t0 + timedelta(minutes=5)  # left after last sighting
+
+
+def test_sleeping_phone_is_checked_again_before_lights_go_off(client: TestClient) -> None:
+    ids = register_all(client)
+    desk = ids["Desk Bar"]
+    service = client.app.state.presence_service
+    scanner = FakeScanner()
+    service._scanner = scanner
+    service._confirm_wait_s = 0
+    client.put("/api/settings/presence", json={
+        "enabled": True, "people": [{"name": "Νίκος", "mac": PHONE}], "away_after_min": 10, "on_leave": "all_off",
+    }, headers=AUTH)
+    client.post(f"/api/devices/{desk}/commands", json={"type": "set_power", "on": True}, headers=AUTH)
+    t0 = datetime(2026, 11, 11, 17, 55, tzinfo=timezone.utc)
+    client.portal.call(service.scan, t0)
+    scanner.present = False
+    client.portal.call(service.scan, t0 + timedelta(minutes=5))
+    assert _power(client, desk) is True
+
+    # 16 minutes unseen, but the phone answers the 3rd final check: still home, lights stay on
+    scanner.pings = 0
+    scanner.wake_on_ping = 3
+    client.portal.call(service.scan, t0 + timedelta(minutes=16))
+    assert service.status(t0 + timedelta(minutes=16)).anyone_home is True
+    assert _power(client, desk) is True
+
+    # really gone: no answer to any check → lights off
+    scanner.wake_on_ping = None
+    client.portal.call(service.scan, t0 + timedelta(minutes=40))
+    assert service.status(t0 + timedelta(minutes=40)).anyone_home is False
+    assert _power(client, desk) is False
+
+
+def test_unseen_phone_triggers_a_subnet_sweep(client: TestClient) -> None:
+    service = client.app.state.presence_service
+    scanner = FakeScanner()
+    service._scanner = scanner
+    service._confirm_wait_s = 0
+    client.put("/api/settings/presence", json={
+        "enabled": True, "people": [{"name": "Νίκος", "mac": PHONE}], "on_leave": "nothing",
+    }, headers=AUTH)
+    t0 = datetime(2026, 11, 11, 18, tzinfo=timezone.utc)
+    client.portal.call(service.scan, t0)
+    scanner.present = False
+    client.portal.call(service.scan, t0 + timedelta(minutes=1))
+    assert scanner.probed[-1] == ["192.168.1.50"]
+    client.portal.call(service.scan, t0 + timedelta(minutes=4))  # unseen 4 min: the IP may have changed
+    assert len(scanner.probed[-1]) == 254

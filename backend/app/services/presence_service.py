@@ -6,6 +6,12 @@ computer asks "who has this address?" on the LAN) and then reads the computer's 
 Phones put Wi-Fi to sleep, so someone counts as away only after ``away_after_min`` minutes
 without an answer.
 
+A sleeping phone (seen on an Android phone) can take 5+ seconds to answer the ARP lookup and ignores
+ICMP ping, so a phone that is not "reachable" gets a stronger check: a wake-up packet to mDNS
+(5353), a TCP connect (a refusal also proves the phone is there) and a second look at the
+neighbour table. Before "everyone left" switches the lights off, the missing phones are checked
+again a few times over about a minute.
+
 Actions (both optional):
 - the last person leaves → switch every light off
 - the first person arrives → switch the lights on or run a scene (optionally only when it is dark)
@@ -39,6 +45,12 @@ SETTINGS_KEY = "presence"
 SOURCE = "presence"
 TICK_S = 60.0
 SWEEP_EVERY = timedelta(minutes=10)
+MISSING_SWEEP_AFTER = timedelta(minutes=3)  # unseen this long: its IP may have changed, sweep again
+CONFIRM_TRIES = 3  # extra checks before "everyone left" acts
+CONFIRM_WAIT_S = 20.0
+PROBE_WAIT_S = 6.0  # a sleeping phone can take 5+ s to answer the ARP lookup
+WAKE_PORTS = (9, 5353)  # discard + mDNS: phones (Android and iPhone) wake their Wi-Fi for mDNS
+TCP_PORTS = (62078, 80)  # closed ports on Android, lockdown on iPhone; any answer (even "refused") means the phone is there
 _MAC_RE = re.compile(r"^([0-9a-f]{2}:){5}[0-9a-f]{2}$")
 # Windows: run powershell/ping without flashing a console window every minute.
 _NO_WINDOW: dict = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
@@ -107,6 +119,48 @@ class SystemScanner:
     """Uses ping and the operating system's ARP / neighbour table."""
 
     async def ping(self, ip: str) -> bool:
+        """Is the phone at ``ip`` there? ICMP ping, TCP connect and the neighbour table, together.
+
+        A sleeping phone ignores ping and answers ARP only after several seconds, so a refused
+        TCP connect or a "reachable" neighbour entry after the wait count as well.
+        """
+        self._send_udp([ip])
+        results = await asyncio.gather(self._icmp(ip), *(self._tcp(ip, p) for p in TCP_PORTS))
+        if any(results):
+            return True
+        try:
+            rows = await self.neighbors()
+        except (OSError, TimeoutError, ValueError):
+            return False
+        return any(n.ip == ip and n.state in PRESENT_STATES for n in rows)
+
+    @staticmethod
+    async def _tcp(ip: str, port: int) -> bool:
+        try:
+            _, writer = await asyncio.wait_for(asyncio.open_connection(ip, port), timeout=4)
+        except ConnectionRefusedError:
+            return True  # the phone itself answered "nothing here"
+        except (OSError, TimeoutError):
+            return False
+        writer.close()
+        return True
+
+    @staticmethod
+    def _send_udp(ips: list[str]) -> None:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.setblocking(False)
+        try:
+            for ip in ips:
+                for port in WAKE_PORTS:
+                    try:
+                        sock.sendto(b"", (ip, port))  # only the ARP lookup / wake-up matters
+                    except OSError:
+                        pass
+        finally:
+            sock.close()
+
+    @staticmethod
+    async def _icmp(ip: str) -> bool:
         """Two pings, 1.5 s each: a sleeping phone may take a moment to wake its Wi-Fi."""
         if sys.platform == "win32":
             cmd = ["ping", "-n", "2", "-w", "1500", ip]
@@ -123,17 +177,8 @@ class SystemScanner:
         return proc.returncode == 0 and b"TTL=" in out.upper()
 
     async def probe(self, ips: list[str]) -> None:
-        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        sock.setblocking(False)
-        try:
-            for ip in ips:
-                try:
-                    sock.sendto(b"", (ip, 9))  # "discard" port; only the ARP lookup matters
-                except OSError:
-                    pass
-        finally:
-            sock.close()
-        await asyncio.sleep(2.5)
+        self._send_udp(ips)
+        await asyncio.sleep(PROBE_WAIT_S)
 
     async def neighbors(self) -> list[Neighbor]:
         if sys.platform == "win32":
@@ -177,7 +222,9 @@ class PresenceService:
         scanner: NeighborScanner | None = None,
         *,
         tick_s: float = TICK_S,
+        confirm_wait_s: float = CONFIRM_WAIT_S,
     ) -> None:
+        self._confirm_wait_s = confirm_wait_s
         self._repo = settings_repo
         self._devices = devices
         self._scenes = scenes
@@ -267,7 +314,10 @@ class PresenceService:
 
     async def scan(self, now: datetime) -> None:
         macs = {p.mac for p in self._settings.people}
-        if self._last_sweep is None or now - self._last_sweep >= SWEEP_EVERY or any(m not in self._ip for m in macs):
+        missing = any(
+            m not in self._ip or now - self._last_seen.get(m, now) >= MISSING_SWEEP_AFTER for m in macs
+        )
+        if self._last_sweep is None or now - self._last_sweep >= SWEEP_EVERY or missing:
             targets = self._scanner.subnet_ips()
             self._last_sweep = now
         else:
@@ -285,7 +335,21 @@ class PresenceService:
                 seen.add(mac)
         for mac in seen:
             self._last_seen[mac] = now
+        if self._anyone_home and not any(self._is_home(m, now) for m in macs):
+            await self._confirm_away(macs, now)
         await self.evaluate(now)
+
+    async def _confirm_away(self, macs: set[str], now: datetime) -> None:
+        """Everyone looks gone: check the phones a few more times before acting on it."""
+        for attempt in range(CONFIRM_TRIES):
+            if attempt:
+                await asyncio.sleep(self._confirm_wait_s)
+            for mac in macs:
+                ip = self._ip.get(mac)
+                if ip and await self._scanner.ping(ip):
+                    log.info("presence: phone answered the final check", extra={"ctx": {"mac": mac, "try": attempt + 1}})
+                    self._last_seen[mac] = now
+                    return
 
     def _is_home(self, mac: str, now: datetime) -> bool:
         seen = self._last_seen.get(mac)
