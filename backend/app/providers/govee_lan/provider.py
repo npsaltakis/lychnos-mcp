@@ -202,10 +202,10 @@ class GoveeLanProvider(DeviceProvider):
 
     def _cloud_client(self) -> Any:
         if self._cloud is None:
-            from app.core.secrets import KeyringSecretStore
+            from app.core.secrets import secret_store_from_settings
             from app.providers.govee_lan.cloud import GoveeCloud
 
-            self._cloud = GoveeCloud(KeyringSecretStore())
+            self._cloud = GoveeCloud(secret_store_from_settings(self._settings))
         return self._cloud
 
     async def music_styles(self, device: DeviceRecord) -> list[str]:

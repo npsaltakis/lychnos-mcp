@@ -55,6 +55,9 @@ class Settings(BaseSettings):
     data_dir: Path = Field(default_factory=_default_data_dir)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     log_to_file: bool = True
+    # Where device keys and integration tokens are kept: the OS keyring, or <data_dir>/secrets.json
+    # (owner-only, not encrypted) for a headless Linux hub that has no unlocked keyring.
+    secret_store: Literal["keyring", "file"] = "keyring"
     # Optional override of the generated API token (mainly for tests / automation).
     api_token: SecretStr | None = None
     # Dashboard login session lifetime.
@@ -79,6 +82,10 @@ class Settings(BaseSettings):
     @property
     def token_path(self) -> Path:
         return self.data_dir / "api_token"
+
+    @property
+    def secrets_path(self) -> Path:
+        return self.data_dir / "secrets.json"
 
     @property
     def log_dir(self) -> Path:

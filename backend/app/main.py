@@ -37,7 +37,7 @@ from app.persistence.repositories import (
 from app.providers.base import DeviceProvider
 from app.providers.registry import ProviderRegistry
 from app.services.auth_service import AuthService
-from app.core.secrets import KeyringSecretStore, SecretStore
+from app.core.secrets import SecretStore, secret_store_from_settings
 from app.services.automation_service import AutomationService
 from app.services.vacation_service import VacationService
 from app.services.backup_service import BackupService
@@ -71,7 +71,7 @@ def create_app(
     ``watchdog`` restarts the process when its event loop freezes (``python -m app`` turns it on).
     """
     settings = settings or get_settings()
-    secrets_backend: SecretStore = secret_store or KeyringSecretStore()
+    secrets_backend: SecretStore = secret_store or secret_store_from_settings(settings)
     settings.validate_exposure()
 
     @asynccontextmanager

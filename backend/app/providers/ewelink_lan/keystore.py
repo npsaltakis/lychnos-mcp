@@ -1,23 +1,18 @@
 """Local storage of eWeLink device data obtained once from the eWeLink Open API.
 
-- devicekey (secret)        -> OS keyring via ``keyring`` (Windows Credential Manager,
-                               macOS Keychain, GNOME Keyring/KWallet on Linux)
+- devicekey (secret)        -> the secret store: OS keyring, or a file on a headless hub
+                               (app/core/secrets.py)
 - uiid / model / name       -> ``<data_dir>/ewelink_devices.json`` (not secret)
 """
 
 from __future__ import annotations
 
 import json
-import logging
 from pathlib import Path
 
-import keyring
-from keyring.errors import KeyringError
 from pydantic import BaseModel
 
-log = logging.getLogger(__name__)
-
-KEYRING_SERVICE = "SmartHomeControl"
+from app.core.secrets import KeyringSecretStore, SecretStore
 
 
 class EwelinkDeviceInfo(BaseModel):
@@ -29,7 +24,8 @@ class EwelinkDeviceInfo(BaseModel):
 
 
 class KeyStore:
-    def __init__(self, data_dir: Path) -> None:
+    def __init__(self, data_dir: Path, secrets: SecretStore | None = None) -> None:
+        self._secrets = secrets or KeyringSecretStore()
         self._path = data_dir / "ewelink_devices.json"
 
     # ---- metadata
@@ -47,14 +43,8 @@ class KeyStore:
         )
 
     # ---- secrets
-    @staticmethod
-    def get_devicekey(deviceid: str) -> str | None:
-        try:
-            return keyring.get_password(KEYRING_SERVICE, f"ewelink:{deviceid}")
-        except KeyringError:
-            log.exception("keyring read failed", extra={"ctx": {"deviceid": deviceid}})
-            return None
+    def get_devicekey(self, deviceid: str) -> str | None:
+        return self._secrets.get(f"ewelink:{deviceid}")
 
-    @staticmethod
-    def set_devicekey(deviceid: str, devicekey: str) -> None:
-        keyring.set_password(KEYRING_SERVICE, f"ewelink:{deviceid}", devicekey)
+    def set_devicekey(self, deviceid: str, devicekey: str) -> None:
+        self._secrets.set(f"ewelink:{deviceid}", devicekey)

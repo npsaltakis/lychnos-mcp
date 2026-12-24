@@ -2,7 +2,7 @@
 
 A consistent snapshot is taken with SQLite's online backup while the backend keeps running.
 The newest KEEP copies are kept in ``<data dir>/backups``. Secrets are not in the database
-(they live in the OS keyring), so a backup holds no passwords or tokens.
+(they live in the secret store), so a backup holds no passwords or tokens.
 """
 
 from __future__ import annotations

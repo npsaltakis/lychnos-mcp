@@ -1,8 +1,8 @@
 """One-time eWeLink key setup (official eWeLink / CoolKit Open API, OAuth 2.0).
 
 Fetches the per-device ``devicekey`` (needed to encrypt LAN commands) plus UIID/model,
-stores the keys in the OS keyring (Windows Credential Manager, macOS Keychain, GNOME Keyring/KWallet
-on Linux) and the metadata in the data folder. Keys are never written to .env or the repository.
+stores the keys in the secret store (OS keyring, or a file on a headless hub: SHC_SECRET_STORE)
+and the metadata in the data folder. Keys are never written to .env or the repository.
 After this, Sonoff devices are controlled locally; the cloud is not used again.
 The OAuth access token is used only during this run and is never stored.
 
@@ -34,10 +34,10 @@ from typing import Any
 from urllib.parse import parse_qs, urlencode, urlparse
 
 import httpx
-import keyring
 
 from app.core.config import get_settings
-from app.providers.ewelink_lan.keystore import KEYRING_SERVICE, EwelinkDeviceInfo, KeyStore
+from app.core.secrets import secret_store_from_settings
+from app.providers.ewelink_lan.keystore import EwelinkDeviceInfo, KeyStore
 
 AUTH_PAGE = "https://c2ccdn.coolkit.cc/oauth/index.html"
 API_HOSTS = {
@@ -180,8 +180,10 @@ def main() -> None:
     parser.add_argument("--manual", action="store_true", help="Paste the redirect URL instead of a local listener")
     args = parser.parse_args()
 
-    app_id = keyring.get_password(KEYRING_SERVICE, APP_ID_ACCOUNT) or input("eWeLink APPID: ").strip()
-    app_secret = keyring.get_password(KEYRING_SERVICE, APP_SECRET_ACCOUNT) or getpass.getpass(
+    settings = get_settings()
+    secret_store = secret_store_from_settings(settings)
+    app_id = secret_store.get(APP_ID_ACCOUNT) or input("eWeLink APPID: ").strip()
+    app_secret = secret_store.get(APP_SECRET_ACCOUNT) or getpass.getpass(
         "eWeLink APP SECRET (hidden): "
     ).strip()
     if not app_id or not app_secret:
@@ -201,11 +203,11 @@ def main() -> None:
     access_token = exchange_code(app_id, app_secret, region, code, args.redirect_url)
     things = fetch_things(app_id, region, access_token)
 
-    # Credentials worked: remember the app id/secret in the OS keyring for future re-runs.
-    keyring.set_password(KEYRING_SERVICE, APP_ID_ACCOUNT, app_id)
-    keyring.set_password(KEYRING_SERVICE, APP_SECRET_ACCOUNT, app_secret)
+    # Credentials worked: remember the app id/secret in the secret store for future re-runs.
+    secret_store.set(APP_ID_ACCOUNT, app_id)
+    secret_store.set(APP_SECRET_ACCOUNT, app_secret)
 
-    store = KeyStore(get_settings().data_dir)
+    store = KeyStore(settings.data_dir, secret_store)
     saved: list[EwelinkDeviceInfo] = []
     for thing in things:
         if thing.get("itemType") not in (1, 2):
@@ -237,7 +239,7 @@ def main() -> None:
             )
         if not things:
             print("  (none) - log in with the same account (and region) that the eWeLink app uses.")
-    print(f"\nSaved {len(saved)} device(s) (keys in the OS keyring):")
+    print(f"\nSaved {len(saved)} device(s) (keys in the secret store):")
     for info in saved:
         print(f"  {info.deviceid}  {info.name!r}  model={info.model}  uiid={info.uiid}")
     print("\nDone. Restart the backend to use the keys.")

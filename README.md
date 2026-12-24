@@ -518,8 +518,8 @@ Unlike frameworks that keep every secret in `.env` (e.g. Laravel), this project 
 Why: the keyring encrypts secrets with your OS login and keeps them out of the project folder, so they cannot
 leak through a broken `.gitignore`, a zipped/shared copy of the project, backups of the repo or tools that index
 project files. On desktop Linux the keyring is unlocked automatically when you log in. Headless Linux (servers,
-Raspberry Pi without a desktop session) has no keyring service; there you would need a keyring backend such as
-`keyrings.alt`.
+Raspberry Pi without a desktop session) has no keyring service; set `SHC_SECRET_STORE=file` there, and they
+are kept in `<data dir>/secrets.json` instead: readable only by the hub's user, but not encrypted.
 
 Password management (from `backend/`, use your OS's venv Python path):
 
@@ -541,6 +541,7 @@ All settings are environment variables with the `SHC_` prefix (or `backend/.env`
 | `SHC_POLL_INTERVAL_S` | `30` | State refresh for non-push devices |
 | `SHC_POLL_ALWAYS` | `true` | Keep refreshing even with no dashboard open, so external changes reach the log. `false` = only while someone is watching |
 | `SHC_COMMAND_TIMEOUT_S` | `5` | Per-command timeout, including confirmation |
+| `SHC_SECRET_STORE` | `keyring` | `file` keeps keys in `<data dir>/secrets.json` (headless Linux) |
 | `SHC_SESSION_TTL_HOURS` | `168` | Dashboard session lifetime |
 | `SHC_ALLOW_REMOTE` / `SHC_ALLOWED_HOSTS` | `false` / `[]` | Required to expose beyond localhost |
 | `SHC_API_URL` *(MCP server)* | `http://127.0.0.1:3100` | Backend the MCP server talks to |

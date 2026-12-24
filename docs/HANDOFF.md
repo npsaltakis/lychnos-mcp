@@ -1,5 +1,20 @@
 # HANDOFF
 
+## 2026-12-24: έτοιμος ο κώδικας για το Arduino UNO Q
+
+**Branch:** `feat/file-secret-store`, με merge στο `main`.
+
+**Τι έγινε:**
+- Νέα ρύθμιση `SHC_SECRET_STORE`: `keyring` (προεπιλογή, όπως πριν στα Windows) ή `file`, που κρατά τα κλειδιά στο `<data dir>/secrets.json` (μόνο για τον χρήστη, 0600, χωρίς κρυπτογράφηση). Στο UNO Q θέλει `file`, γιατί εκεί δεν υπάρχει ξεκλείδωτο keyring.
+- Τη χρησιμοποιούν όλοι: Sonoff, Govee music mode, Telegram, email, ntfy, Web Push (`backend/app/core/secrets.py`). Νέα tests: `backend/tests/test_secrets.py`.
+
+**Έλεγχοι:** Windows 128 passed, 1 skipped· MCP 16 passed· Linux (WSL Ubuntu, Python 3.12, x86) 129 passed. Στο WSL έγινε κανονική εγκατάσταση με τις ρυθμίσεις του οδηγού και το backend άνοιξε. Τα βασικά πακέτα έχουν έτοιμα wheels για ARM64/Python 3.13. Το `test_vacation_switches_lights_and_cleans_up` πέρασε αυτή τη φορά· η αιτία της παλιάς αποτυχίας δεν βρέθηκε.
+**Δεν δοκιμάστηκαν:** πραγματικό UNO Q, Bluetooth, φώτα από Linux, systemd service.
+
+**Commits:** έλεγχος παρουσίας για κινητά σε ύπνο, προεπιλεγμένη θύρα 3100, αποθήκευση κλειδιών σε αρχείο. Δεν μένει τίποτα χωρίς commit.
+
+**Επόμενο βήμα:** στήσιμο της πλακέτας με τον οδηγό. Ο οδηγός (artifact «Στήσιμο UNO Q») ενημερώθηκε στις 24/12 με το `SHC_SECRET_STORE=file` και τις εντολές για τα κλειδιά. Το UNO Q έρχεται στις 24/12.
+
 ## 2026-12-07: το backend κόλλησε στην εκκίνηση μετά από αδρανοποίηση
 
 **Τι έγινε:** Τα Windows ξύπνησαν από αδρανοποίηση στις 21:54 και το autostart ξεκίνησε το backend αμέσως, ενώ ο προσαρμογέας Bluetooth δεν ήταν έτοιμος (BTHUSB event 18). Η σάρωση της ζυγαριάς (bleak/WinRT) κόλλησε μέσα στο event loop. Το backend δεν άνοιξε ποτέ τη θύρα 3100 και κρατούσε κλειδωμένη τη βάση (`database is locked` σε κάθε νέα εκκίνηση). Το Task Scheduler δεν το ξαναξεκίνησε, γιατί η διεργασία δεν πέθανε.

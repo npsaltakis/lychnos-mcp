@@ -7,7 +7,7 @@
   The HTTP answer only acknowledges receipt; the command counts as confirmed when the
   device announces the new state.
 - Encryption keys are fetched once from the eWeLink Open API (see ``app.integrations``)
-  and stored in the OS keyring (never in .env or the repository).
+  and stored in the secret store (never in .env or the repository).
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ from zeroconf.asyncio import AsyncServiceBrowser, AsyncServiceInfo, AsyncZerocon
 
 from app.core.config import Settings
 from app.core.errors import DeviceOfflineError, DeviceTimeoutError, ProviderError
+from app.core.secrets import secret_store_from_settings
 from app.domain.models import (
     Command,
     DeviceRecord,
@@ -68,7 +69,7 @@ class EwelinkLanProvider(DeviceProvider):
 
     def __init__(self, settings: Settings, keystore: KeyStore | None = None) -> None:
         self._settings = settings
-        self._keystore = keystore or KeyStore(settings.data_dir)
+        self._keystore = keystore or KeyStore(settings.data_dir, secret_store_from_settings(settings))
         self._info: dict[str, EwelinkDeviceInfo] = {}
         self._seen: dict[str, _Announcement] = {}
         self._state: dict[str, DeviceState] = {}

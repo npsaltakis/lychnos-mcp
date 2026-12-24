@@ -1,7 +1,7 @@
 """Govee's official cloud API, used only for what the LAN API cannot do (music mode).
 
 Needs a free API key (Govee Home app → Profile → Settings → Apply for API Key), stored in the
-OS keyring with ``python -m app.integrations.govee_key``. Everything else stays local.
+secret store with ``python -m app.integrations.govee_key``. Everything else stays local.
 Docs: https://developer.govee.com/reference/control-you-devices
 """
 
