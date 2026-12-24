@@ -19,6 +19,10 @@ After=network-online.target
 
 [Service]
 WorkingDirectory=$root/backend
+# A user service cannot wait for the system's network-online.target, and device discovery
+# binds to the network found at startup: wait up to 5 minutes for a default route.
+ExecStartPre=-/usr/bin/env timeout 300 sh -c 'until ip -4 route show default | grep -q .; do sleep 1; done'
+TimeoutStartSec=330
 ExecStart=$root/.venv/bin/python -m app
 Restart=on-failure
 RestartSec=10
