@@ -274,7 +274,7 @@ export function DeviceCard({ view }: { view: DeviceView }) {
           <Lightbulb className={cx("size-5", preview ? "text-black/70" : "text-muted")} aria-hidden />
         </div>
         <div className="min-w-0 flex-1">
-          <h3 className="truncate font-semibold" title={device.name}>
+          <h3 className="line-clamp-2 leading-snug font-semibold break-words" title={device.name}>
             {device.name}
           </h3>
           <div className="mt-0.5 flex min-h-5 items-center text-xs">

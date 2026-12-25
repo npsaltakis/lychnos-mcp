@@ -56,7 +56,7 @@ export function Dashboard() {
       ) : (
         <AllLights count={registered.length} onCount={onCount} />
       )}
-      <div className="grid items-start gap-x-6 gap-y-8 grid-cols-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_19rem]">
+      <div className="grid items-start gap-x-6 gap-y-8 grid-cols-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_19rem] xl:grid-rows-[auto_1fr]">
         {/* The lights come first, on every screen size */}
         <div className="space-y-6">
           {registered.length === 0 && (
@@ -102,53 +102,58 @@ export function Dashboard() {
           )}
         </div>
 
-        <aside aria-label={t("home.info")} className="grid items-start gap-3 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2 xl:grid-cols-1">
-          <WeatherCard />
-          {upcoming.length > 0 && (
-            <Card className="sm:p-4">
-              <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-sm font-medium text-muted">{t("home.upcoming")}</h2>
-                <Link to="/automations" className="inline-flex items-center text-xs text-muted hover:text-white">
-                  {t("home.all")} <ChevronRight className="size-3.5" aria-hidden />
-                </Link>
-              </div>
-              <ul className="space-y-2">
-                {upcoming.map((a) => (
-                  <li key={a.id} className="flex items-center justify-between gap-3 text-sm">
-                    <span className="inline-flex min-w-0 items-center gap-2">
-                      <CalendarClock className="size-4 shrink-0 text-accent" aria-hidden />
-                      <span className="truncate">{a.name}</span>
-                    </span>
-                    <span className="shrink-0 tabular-nums text-muted">{formatUpcoming(a.next_run_at)}</span>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          )}
+        <aside aria-label={t("home.info")} className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2 xl:row-span-2 xl:grid-cols-1">
+          {/* One stack, stretched to the same height, so there is no hole beside the weight chart */}
+          <div className="grid grid-cols-1 gap-3 empty:hidden">
+            <WeatherCard />
+            {upcoming.length > 0 && (
+              <Card className="sm:p-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <h2 className="text-sm font-medium text-muted">{t("home.upcoming")}</h2>
+                  <Link to="/automations" className="inline-flex items-center text-xs text-muted hover:text-white">
+                    {t("home.all")} <ChevronRight className="size-3.5" aria-hidden />
+                  </Link>
+                </div>
+                <ul className="space-y-2">
+                  {upcoming.map((a) => (
+                    <li key={a.id} className="flex items-center justify-between gap-3 text-sm">
+                      <span className="inline-flex min-w-0 items-center gap-2">
+                        <CalendarClock className="size-4 shrink-0 text-accent" aria-hidden />
+                        <span className="truncate">{a.name}</span>
+                      </span>
+                      <span className="shrink-0 tabular-nums text-muted">{formatUpcoming(a.next_run_at)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            )}
+          </div>
           <WeightCard />
-          {activity.length > 0 && (
-            <Card className="sm:p-4">
-              <div className="mb-1 flex items-center justify-between">
-                <h2 className="text-sm font-medium text-muted">{t("home.recent")}</h2>
-                <Link to="/log" className="inline-flex items-center text-xs text-muted hover:text-white">
-                  {t("nav.log")} <ChevronRight className="size-3.5" aria-hidden />
-                </Link>
-              </div>
-              <ul className="divide-y divide-line text-sm">
-                {activity.map((e) => (
-                  <li key={e.id} className="py-2">
-                    <p className="truncate">
-                      <span className="font-medium">{e.device_name}</span> · {changeLabel(e.command)}
-                    </p>
-                    <p className="text-xs text-muted">
-                      {sourceLabel(e.source)} · {formatAgo(e.ts)}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          )}
         </aside>
+
+        {/* Fills the space under the lights on wide screens, last on small ones */}
+        {activity.length > 0 && (
+          <Card className="sm:p-4 xl:col-start-1 xl:row-start-2">
+            <div className="mb-1 flex items-center justify-between">
+              <h2 className="text-sm font-medium text-muted">{t("home.recent")}</h2>
+              <Link to="/log" className="inline-flex items-center text-xs text-muted hover:text-white">
+                {t("nav.log")} <ChevronRight className="size-3.5" aria-hidden />
+              </Link>
+            </div>
+            <ul className="divide-y divide-line text-sm">
+              {activity.map((e) => (
+                <li key={e.id} className="py-2 sm:flex sm:items-baseline sm:justify-between sm:gap-4">
+                  <p className="min-w-0 truncate">
+                    <span className="font-medium">{e.device_name}</span> · {changeLabel(e.command)}
+                  </p>
+                  <p className="shrink-0 text-xs text-muted">
+                    {sourceLabel(e.source)} · {formatAgo(e.ts)}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
       </div>
     </>
   );
