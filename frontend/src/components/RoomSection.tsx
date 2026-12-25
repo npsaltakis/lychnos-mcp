@@ -8,8 +8,9 @@ import { summarizeBatch } from "./AllLights";
 import { DeviceCard } from "./DeviceCard";
 import { Button } from "./ui";
 
-/** A room heading with room-wide controls, followed by the room's device cards. */
-export function RoomSection({ room, views }: { room: Room | null; views: DeviceView[] }) {
+/** A room heading with room-wide controls, followed by the room's device cards.
+ * `only`: it is the single group on the page, so the header's all-lights buttons already cover it. */
+export function RoomSection({ room, views, only }: { room: Room | null; views: DeviceView[]; only?: boolean }) {
   const t = useT();
   const [busy, setBusy] = useState<string | null>(null);
   const on = views.filter((v) => v.runtime.state.power === true).length;
@@ -34,9 +35,9 @@ export function RoomSection({ room, views }: { room: Room | null; views: DeviceV
           <h2 id={`room-${room?.id ?? "none"}`} className="text-lg font-semibold">
             {title}
           </h2>
-          <p className="text-sm text-muted">{t("all.onCount", { on, total: views.length })}</p>
+          {!only && <p className="text-sm text-muted">{t("all.onCount", { on, total: views.length })}</p>}
         </div>
-        {room && (
+        {room && !only && (
           <div className="flex gap-2">
             <Button busy={busy === "on"} disabled={busy !== null} onClick={() => run("on", "ON", { type: "set_power", on: true })}>
               <Power className="size-4" aria-hidden /> ON
@@ -47,7 +48,7 @@ export function RoomSection({ room, views }: { room: Room | null; views: DeviceV
           </div>
         )}
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid items-start gap-3 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2">
         {views.map((view) => (
           <DeviceCard key={view.device.id} view={view} />
         ))}

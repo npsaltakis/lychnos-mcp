@@ -1,4 +1,4 @@
-import { Power, PowerOff } from "lucide-react";
+import { Palette, Power, PowerOff } from "lucide-react";
 import { useState } from "react";
 import { api } from "../api/client";
 import type { BatchResult, Command } from "../api/types";
@@ -6,7 +6,7 @@ import { PRESETS, rgbToHex } from "../lib/color";
 import { reportError } from "../lib/commands";
 import { t, useT } from "../lib/i18n";
 import { notify } from "../store/toasts";
-import { Button, Card, swatchClass } from "./ui";
+import { Button, PageHeader, swatchClass } from "./ui";
 
 export function summarizeBatch(title: string, result: BatchResult): void {
   const confirmed = result.results.filter((r) => r.outcome === "confirmed").length;
@@ -23,9 +23,11 @@ export function summarizeBatch(title: string, result: BatchResult): void {
   }
 }
 
+/** Home page header: how many lights are on, everything on/off, and one colour for all on demand. */
 export function AllLights({ count, onCount }: { count: number; onCount: number }) {
   const tr = useT();
   const [busy, setBusy] = useState<string | null>(null);
+  const [colors, setColors] = useState(false);
 
   const run = async (key: string, title: string, command: Command) => {
     setBusy(key);
@@ -39,44 +41,57 @@ export function AllLights({ count, onCount }: { count: number; onCount: number }
   };
 
   return (
-    <Card>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="font-semibold">{tr("all.title")}</h2>
-          <p className="text-sm text-muted">{tr("all.onCount", { on: onCount, total: count })}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="primary"
-            busy={busy === "on"}
-            disabled={!count || busy !== null}
-            onClick={() => run("on", tr("all.on"), { type: "set_power", on: true })}
-          >
-            <Power className="size-4" aria-hidden /> {tr("all.on")}
-          </Button>
-          <Button
-            busy={busy === "off"}
-            disabled={!count || busy !== null}
-            onClick={() => run("off", tr("all.off"), { type: "set_power", on: false })}
-          >
-            <PowerOff className="size-4" aria-hidden /> {tr("all.off")}
-          </Button>
+    <div className="mb-6">
+      <PageHeader
+        className="mb-0"
+        title={tr("home.title")}
+        subtitle={tr("all.onCount", { on: onCount, total: count })}
+        actions={
+          <>
+            <Button
+              variant={onCount === 0 ? "primary" : "secondary"}
+              busy={busy === "on"}
+              disabled={busy !== null}
+              onClick={() => run("on", tr("all.on"), { type: "set_power", on: true })}
+            >
+              <Power className="size-4" aria-hidden /> {tr("all.on")}
+            </Button>
+            <Button
+              busy={busy === "off"}
+              disabled={busy !== null}
+              onClick={() => run("off", tr("all.off"), { type: "set_power", on: false })}
+            >
+              <PowerOff className="size-4" aria-hidden /> {tr("all.off")}
+            </Button>
+            <Button
+              aria-label={tr("all.colorAll")}
+              title={tr("all.colorAll")}
+              aria-expanded={colors}
+              aria-controls="all-colors"
+              onClick={() => setColors(!colors)}
+              className={colors ? "border-accent text-accent" : undefined}
+            >
+              <Palette className="size-4" aria-hidden />
+            </Button>
+          </>
+        }
+      />
+      <div id="all-colors" role="group" aria-label={tr("all.colorAll")} hidden={!colors} className="mt-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="mr-1 w-full text-sm text-muted sm:w-auto" aria-hidden>{tr("all.colorAll")}</span>
+          {PRESETS.map((p) => (
+            <button
+              key={p.key}
+              title={tr(p.key)}
+              aria-label={tr("all.colorAllAria", { color: tr(p.key) })}
+              disabled={busy !== null}
+              onClick={() => run(`c-${p.key}`, tr("all.colorAllAria", { color: tr(p.key) }), { type: "set_color", color: p.rgb })}
+              className={swatchClass}
+              style={{ background: rgbToHex(p.rgb) }}
+            />
+          ))}
         </div>
       </div>
-      <div role="group" aria-label={tr("all.colorAll")} className="mt-4 flex flex-wrap items-center gap-2">
-        <span className="mr-1 w-full text-sm text-muted sm:w-auto" aria-hidden>{tr("all.colorAll")}</span>
-        {PRESETS.map((p) => (
-          <button
-            key={p.key}
-            title={tr(p.key)}
-            aria-label={tr("all.colorAllAria", { color: tr(p.key) })}
-            disabled={busy !== null || !count}
-            onClick={() => run(`c-${p.key}`, tr("all.colorAllAria", { color: tr(p.key) }), { type: "set_color", color: p.rgb })}
-            className={swatchClass}
-            style={{ background: rgbToHex(p.rgb) }}
-          />
-        ))}
-      </div>
-    </Card>
+    </div>
   );
 }

@@ -1,4 +1,4 @@
-import { CalendarClock, ChevronRight, Lightbulb, Play, ScrollText } from "lucide-react";
+import { CalendarClock, ChevronRight, Lightbulb, Play } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
@@ -47,65 +47,51 @@ export function Dashboard() {
     }
   };
 
+  const groups = sections.length + (unassigned.length > 0 ? 1 : 0);
+
   return (
     <>
-      <PageHeader title={t("home.title")} subtitle={t("home.subtitle")} />
-      <div className="mb-6 space-y-4">
-        <WeatherCard />
-        <WeightCard />
-      </div>
       {registered.length === 0 ? (
-        <Empty icon={<Lightbulb className="size-8" />} title={t("home.emptyTitle")}>
-          {t("home.emptyBefore")}
-          <Link to="/devices" className="text-accent underline">
-            {t("nav.devices")}
-          </Link>
-          {t("home.emptyAfter")}
-        </Empty>
+        <PageHeader title={t("home.title")} subtitle={t("home.subtitle")} />
       ) : (
-        <div className="space-y-8">
-          <AllLights count={registered.length} onCount={onCount} />
-
-          {(scenes.length > 0 || upcoming.length > 0) && (
-            <div className="grid gap-4 lg:grid-cols-2">
-              {scenes.length > 0 && (
-                <Card>
-                  <h2 className="mb-3 text-sm font-medium text-muted">{t("home.scenes")}</h2>
-                  <div className="flex flex-wrap gap-2">
-                    {scenes.map((scene) => (
-                      <Button key={scene.id} busy={activating === scene.id} disabled={activating !== null} onClick={() => activate(scene)}>
-                        <Play className="size-4" aria-hidden />
-                        {scene.name}
-                      </Button>
-                    ))}
-                  </div>
-                </Card>
-              )}
-              {upcoming.length > 0 && (
-                <Card>
-                  <div className="mb-3 flex items-center justify-between">
-                    <h2 className="text-sm font-medium text-muted">{t("home.upcoming")}</h2>
-                    <Link to="/automations" className="inline-flex items-center text-xs text-muted hover:text-white">
-                      {t("home.all")} <ChevronRight className="size-3.5" aria-hidden />
-                    </Link>
-                  </div>
-                  <ul className="space-y-2">
-                    {upcoming.map((a) => (
-                      <li key={a.id} className="flex items-center justify-between gap-3 text-sm">
-                        <span className="inline-flex min-w-0 items-center gap-2">
-                          <CalendarClock className="size-4 shrink-0 text-accent" aria-hidden />
-                          <span className="truncate">{a.name}</span>
-                        </span>
-                        <span className="shrink-0 tabular-nums text-muted">{formatUpcoming(a.next_run_at)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </Card>
-              )}
-            </div>
+        <AllLights count={registered.length} onCount={onCount} />
+      )}
+      <div className="grid items-start gap-x-6 gap-y-8 grid-cols-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_19rem]">
+        {/* The lights come first, on every screen size */}
+        <div className="space-y-6">
+          {registered.length === 0 && (
+            <Empty icon={<Lightbulb className="size-8" />} title={t("home.emptyTitle")}>
+              {t("home.emptyBefore")}
+              <Link to="/devices" className="text-accent underline">
+                {t("nav.devices")}
+              </Link>
+              {t("home.emptyAfter")}
+            </Empty>
           )}
 
-          {rooms.length === 0 && (
+          {scenes.length > 0 && (
+            <section
+              aria-labelledby="home-scenes"
+              className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:p-0"
+            >
+              <h2 id="home-scenes" className="mr-1 shrink-0 text-sm text-muted">
+                {t("home.scenes")}
+              </h2>
+              {scenes.map((scene) => (
+                <Button key={scene.id} className="shrink-0" busy={activating === scene.id} disabled={activating !== null} onClick={() => activate(scene)}>
+                  <Play className="size-4" aria-hidden />
+                  {scene.name}
+                </Button>
+              ))}
+            </section>
+          )}
+
+          {sections.map(({ room, views }) => (
+            <RoomSection key={room.id} room={room} views={views} only={groups === 1} />
+          ))}
+          {unassigned.length > 0 && <RoomSection room={null} views={unassigned} only={groups === 1} />}
+
+          {registered.length > 0 && rooms.length === 0 && (
             <p className="text-sm text-muted">
               {t("home.roomsTipBefore")}
               <Link to="/devices" className="text-accent underline">
@@ -114,36 +100,56 @@ export function Dashboard() {
               {t("home.roomsTipAfter")}
             </p>
           )}
+        </div>
 
-          {sections.map(({ room, views }) => (
-            <RoomSection key={room.id} room={room} views={views} />
-          ))}
-          {unassigned.length > 0 && <RoomSection room={null} views={unassigned} />}
-
-          {activity.length > 0 && (
-            <Card>
+        <aside aria-label={t("home.info")} className="grid items-start gap-3 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2 xl:grid-cols-1">
+          <WeatherCard />
+          {upcoming.length > 0 && (
+            <Card className="sm:p-4">
               <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-sm font-medium text-muted">{t("home.recent")}</h2>
-                <Link to="/log" className="inline-flex items-center gap-1 text-xs text-muted hover:text-white">
-                  <ScrollText className="size-3.5" aria-hidden /> {t("nav.log")}
+                <h2 className="text-sm font-medium text-muted">{t("home.upcoming")}</h2>
+                <Link to="/automations" className="inline-flex items-center text-xs text-muted hover:text-white">
+                  {t("home.all")} <ChevronRight className="size-3.5" aria-hidden />
                 </Link>
               </div>
-              <ul className="divide-y divide-line text-sm">
-                {activity.map((e) => (
-                  <li key={e.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-2">
-                    <span className="min-w-0">
-                      <span className="font-medium">{e.device_name}</span> · {changeLabel(e.command)}
+              <ul className="space-y-2">
+                {upcoming.map((a) => (
+                  <li key={a.id} className="flex items-center justify-between gap-3 text-sm">
+                    <span className="inline-flex min-w-0 items-center gap-2">
+                      <CalendarClock className="size-4 shrink-0 text-accent" aria-hidden />
+                      <span className="truncate">{a.name}</span>
                     </span>
-                    <span className="text-xs text-muted">
-                      {sourceLabel(e.source)} · {formatAgo(e.ts)}
-                    </span>
+                    <span className="shrink-0 tabular-nums text-muted">{formatUpcoming(a.next_run_at)}</span>
                   </li>
                 ))}
               </ul>
             </Card>
           )}
-        </div>
-      )}
+          <WeightCard />
+          {activity.length > 0 && (
+            <Card className="sm:p-4">
+              <div className="mb-1 flex items-center justify-between">
+                <h2 className="text-sm font-medium text-muted">{t("home.recent")}</h2>
+                <Link to="/log" className="inline-flex items-center text-xs text-muted hover:text-white">
+                  {t("nav.log")} <ChevronRight className="size-3.5" aria-hidden />
+                </Link>
+              </div>
+              <ul className="divide-y divide-line text-sm">
+                {activity.map((e) => (
+                  <li key={e.id} className="py-2">
+                    <p className="truncate">
+                      <span className="font-medium">{e.device_name}</span> · {changeLabel(e.command)}
+                    </p>
+                    <p className="text-xs text-muted">
+                      {sourceLabel(e.source)} · {formatAgo(e.ts)}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+        </aside>
+      </div>
     </>
   );
 }

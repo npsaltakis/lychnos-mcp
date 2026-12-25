@@ -70,21 +70,21 @@ export function WeatherCard() {
   const next = days.slice(1, 3);
 
   return (
-    <Card>
+    <Card className="sm:p-4">
       <h2 className="sr-only">{tr("wx.title")}</h2>
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+      <div className="space-y-3">
         <div className="flex items-center gap-3">
-          <Icon className="size-10 text-accent" aria-hidden />
-          <div>
+          <Icon className="size-10 shrink-0 text-accent" aria-hidden />
+          <div className="min-w-0">
             <p className="text-3xl font-semibold tabular-nums leading-none">{Math.round(now.temperature)}°</p>
-            <p className="mt-1 text-sm text-muted">
+            <p className="mt-1 truncate text-sm text-muted">
               {tr(label)}
               {report.location_label && ` · ${report.location_label}`}
             </p>
           </div>
         </div>
 
-        <dl className="grid grid-cols-2 gap-x-5 gap-y-1 text-sm sm:flex sm:gap-5">
+        <dl className="grid grid-cols-2 gap-x-5 gap-y-1.5 text-sm [&>div]:flex [&>div]:items-center [&>div]:justify-between [&>div]:gap-2 [&_dd]:whitespace-nowrap">
           {today && (
             <div>
               <dt className="text-muted">{tr("wx.today")}</dt>
@@ -126,7 +126,7 @@ export function WeatherCard() {
         </dl>
 
         {next.length > 0 && (
-          <ul className="flex gap-4 text-sm sm:ml-auto">
+          <ul className="grid grid-cols-2 gap-5 border-t border-line pt-3 text-sm">
             {next.map((d) => {
               const [DayIcon, dayLabel] = describe(d.weather_code);
               return (

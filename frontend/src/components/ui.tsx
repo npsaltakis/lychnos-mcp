@@ -101,6 +101,7 @@ export function Slider({
   label,
   format,
   track,
+  fill,
 }: {
   value: number | null;
   min: number;
@@ -111,10 +112,15 @@ export function Slider({
   label: string;
   format: (v: number) => string;
   track?: string;
+  /** Colour of the part up to the current value (ignored when `track` is set). */
+  fill?: string;
 }) {
   const [draft, setDraft] = useState<number | null>(null);
   const shown = draft ?? value ?? min;
   useEffect(() => setDraft(null), [value]);
+
+  const percent = max > min ? ((shown - min) / (max - min)) * 100 : 0;
+  const background = track ?? (fill && `linear-gradient(90deg, ${fill} ${percent}%, var(--color-line) ${percent}%)`);
 
   const commit = () => {
     if (draft !== null && draft !== value) onCommit(draft);
@@ -135,7 +141,7 @@ export function Slider({
         step={step}
         value={shown}
         disabled={disabled}
-        style={track ? ({ "--track": track } as React.CSSProperties) : undefined}
+        style={background ? ({ "--track": background } as React.CSSProperties) : undefined}
         onChange={(e) => setDraft(Number(e.target.value))}
         onPointerUp={commit}
         onKeyUp={commit}
@@ -187,12 +193,22 @@ export function LanguageSwitch({ className }: { className?: string }) {
   );
 }
 
-export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }) {
+export function PageHeader({
+  title,
+  subtitle,
+  actions,
+  className = "mb-6",
+}: {
+  title: string;
+  subtitle?: string;
+  actions?: ReactNode;
+  className?: string;
+}) {
   useEffect(() => {
     document.title = `${title} · Lychnos`;
   }, [title]);
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+    <div className={cx("flex flex-wrap items-end justify-between gap-3", className)}>
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
         {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}

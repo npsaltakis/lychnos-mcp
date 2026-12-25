@@ -1,5 +1,5 @@
-import { AlertTriangle, CheckCircle2, Clock, Flame, Lightbulb, Music, Palette, Rainbow, Square, Sun, Wind } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { AlertTriangle, CheckCircle2, ChevronDown, Clock, Flame, Lightbulb, Music, Palette, Rainbow, Square, Sun, Wind } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 import { HexColorPicker } from "react-colorful";
 import { api } from "../api/client";
 import type { Command, CommandResult, DeviceView, EffectName, MusicStyle } from "../api/types";
@@ -36,7 +36,7 @@ function OutcomeBadge({ result }: { result: CommandResult | undefined }) {
   const o = map[result.outcome];
   const Icon = o.icon;
   return (
-    <span className={cx("inline-flex items-center gap-1 text-xs", o.cls)} title={result.error?.message}>
+    <span className={cx("inline-flex items-center gap-1 text-xs whitespace-nowrap", o.cls)} title={result.error?.message}>
       <Icon className="size-3.5" aria-hidden />
       {tr(o.key)} · {result.duration_ms} ms
     </span>
@@ -228,6 +228,8 @@ export function DeviceCard({ view }: { view: DeviceView }) {
   const caps = device.capabilities;
   const ctRange = caps.color_temp_range;
   const [tab, setTab] = useState<"color" | "white">(state.mode === "white" ? "white" : "color");
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
   const [draftHex, setDraftHex] = useState<string | null>(null);
   const debounce = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -258,33 +260,34 @@ export function DeviceCard({ view }: { view: DeviceView }) {
     : "";
 
   return (
-    <Card className="relative overflow-hidden">
-      {/* soft glow in the light's current colour */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -top-24 -right-24 size-56 rounded-full opacity-25 blur-3xl transition-colors duration-700"
-        style={{ background: preview ?? "transparent" }}
-      />
-
-      <div className="relative flex items-start gap-3">
+    <Card className="p-4 sm:p-4">
+      <div className="flex items-center gap-3">
         <div
+          role="img"
           className={cx(
-            "flex size-12 shrink-0 items-center justify-center rounded-xl border border-line transition-colors",
+            "flex size-11 shrink-0 items-center justify-center rounded-xl border border-line transition-colors",
             !preview && "bg-panel-2",
           )}
-          style={preview ? { background: preview, boxShadow: `0 0 24px ${preview}55` } : undefined}
+          style={preview ? { background: preview, boxShadow: `0 0 20px ${preview}55` } : undefined}
           aria-label={preview ? tr("card.currentColor", { color: preview }) : tr("card.off")}
         >
-          <Lightbulb className={cx("size-6", preview ? "text-black/70" : "text-muted")} aria-hidden />
+          <Lightbulb className={cx("size-5", preview ? "text-black/70" : "text-muted")} aria-hidden />
         </div>
         <div className="min-w-0 flex-1">
-          <h3 className="truncate font-semibold">{device.name}</h3>
-          <p className="truncate text-xs text-muted">
-            {device.manufacturer}
-            {device.model ? ` · ${device.model}` : ""}
-          </p>
-          <div className="mt-1">
-            <StatusDot availability={runtime.availability} />
+          <h3 className="truncate font-semibold" title={device.name}>
+            {device.name}
+          </h3>
+          <div className="mt-0.5 flex min-h-5 items-center text-xs">
+            {runtime.pending ? (
+              <span className="inline-flex items-center gap-1 text-sky-300">
+                <Clock className="size-3.5 animate-pulse" aria-hidden />
+                {pendingLabel(runtime.pending.command)}
+              </span>
+            ) : lastResult && !offline ? (
+              <OutcomeBadge result={lastResult} />
+            ) : (
+              <StatusDot availability={runtime.availability} />
+            )}
           </div>
         </div>
         {has(view, "power") && (
@@ -297,37 +300,46 @@ export function DeviceCard({ view }: { view: DeviceView }) {
         )}
       </div>
 
-      <div className="relative mt-3 flex min-h-5 flex-wrap items-center gap-x-3 text-xs">
-        {runtime.pending ? (
-          <span className="inline-flex items-center gap-1 text-sky-300">
-            <Clock className="size-3.5 animate-pulse" aria-hidden />
-            {pendingLabel(runtime.pending.command)}
-          </span>
-        ) : (
-          <OutcomeBadge result={lastResult} />
-        )}
-        {offline && runtime.last_error && <span className="text-red-400">{runtime.last_error.message}</span>}
-      </div>
       {offline && (
-        <p className="relative mt-2 rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-300">
+        <p className="mt-3 rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-300">
           {tr("card.offline", { time: lastKnown })}
+          {runtime.last_error && ` ${runtime.last_error.message}`}
         </p>
       )}
 
-      <div className={cx("relative mt-4 space-y-5", (!isOn || offline) && "opacity-60")}>
+      <div className={cx("space-y-3", (!isOn || offline) && "opacity-60")}>
         {has(view, "brightness") && (
-          <Slider
-            label={tr("card.brightness")}
-            min={caps.brightness_min}
-            max={100}
-            value={state.brightness}
-            format={(v) => `${v}%`}
-            onCommit={(brightness) => send({ type: "set_brightness", brightness })}
-          />
+          <div className="pt-4">
+            <Slider
+              label={tr("card.brightness")}
+              min={caps.brightness_min}
+              max={100}
+              value={state.brightness}
+              format={(v) => `${v}%`}
+              fill={preview ?? "var(--color-muted)"}
+              onCommit={(brightness) => send({ type: "set_brightness", brightness })}
+            />
+          </div>
         )}
 
         {(showColor || showWhite) && (
-          <div>
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={panelId}
+            onClick={() => setOpen(!open)}
+            className="-mx-2 -mb-2 flex min-h-11 w-[calc(100%+1rem)] items-center justify-between rounded-xl px-2 text-sm text-muted transition-colors hover:bg-panel-2 hover:text-white"
+          >
+            <span className="inline-flex items-center gap-2">
+              <Palette className="size-4" aria-hidden />
+              {tr(showColor ? "card.colorFx" : "card.colorTemp")}
+            </span>
+            <ChevronDown className={cx("size-4 transition-transform", open && "rotate-180")} aria-hidden />
+          </button>
+        )}
+
+        {(showColor || showWhite) && (
+          <div id={panelId} hidden={!open} className="pt-2">
             {showColor && showWhite && (
               <div className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-panel-2 p-1 text-sm" role="tablist">
                 {(
