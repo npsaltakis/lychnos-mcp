@@ -1,4 +1,4 @@
-import { Download, ScrollText } from "lucide-react";
+import { Download, ScrollText, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import type { ActivityEntry } from "../api/types";
@@ -8,10 +8,12 @@ import { useT, type MessageKey } from "../lib/i18n";
 import { changeLabel, sourceLabel } from "../lib/labels";
 import { formatDateTime } from "../lib/time";
 import { sortedViews, useDevices } from "../store/devices";
+import { notify } from "../store/toasts";
 
 type Kind = "all" | "commands" | "changes" | "availability";
 const KINDS: Kind[] = ["all", "commands", "changes", "availability"];
 const LIMIT = 500;
+const CLEAN_DAYS = 30;
 
 const OUTCOME: Record<string, { key: MessageKey; cls: string }> = {
   confirmed: { key: "outcome.confirmed", cls: "text-emerald-400" },
@@ -34,6 +36,7 @@ export function History() {
   const [kind, setKind] = useState<Kind>("all");
   const [deviceId, setDeviceId] = useState("");
   const [entries, setEntries] = useState<ActivityEntry[]>([]);
+  const [cleaning, setCleaning] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -81,6 +84,24 @@ export function History() {
     URL.revokeObjectURL(url);
   };
 
+  const cleanOld = async () => {
+    if (!confirm(t("log.cleanConfirm", { n: CLEAN_DAYS }))) return;
+    setCleaning(true);
+    try {
+      const { deleted } = await api.cleanActivity(CLEAN_DAYS);
+      if (deleted) {
+        notify("success", t("log.cleaned", { n: deleted }));
+        useDevices.getState().bump("activityVersion");
+      } else {
+        notify("info", t("log.cleanedNone", { n: CLEAN_DAYS }));
+      }
+    } catch (error) {
+      notify("error", t("log.cleanFailed"), error instanceof Error ? error.message : undefined);
+    } finally {
+      setCleaning(false);
+    }
+  };
+
   const select =
     "min-h-10 rounded-xl border border-line bg-panel-2 px-3 text-sm focus:border-accent focus:outline-none";
 
@@ -90,9 +111,14 @@ export function History() {
         title={t("log.title")}
         subtitle={t("log.subtitle")}
         actions={
-          <Button onClick={exportCsv} disabled={!entries.length}>
-            <Download className="size-4" aria-hidden /> {t("log.export")}
-          </Button>
+          <>
+            <Button onClick={cleanOld} disabled={cleaning}>
+              <Trash2 className="size-4" aria-hidden /> {t("log.clean")}
+            </Button>
+            <Button onClick={exportCsv} disabled={!entries.length}>
+              <Download className="size-4" aria-hidden /> {t("log.export")}
+            </Button>
+          </>
         }
       />
 

@@ -250,6 +250,12 @@ class ActivityRepository:
             )
         await self._db.conn.commit()
 
+    async def delete_before(self, cutoff: datetime) -> int:
+        """Delete the entries older than ``cutoff``; returns how many were deleted."""
+        cursor = await self._db.conn.execute("DELETE FROM activity WHERE ts < ?", (cutoff.isoformat(),))
+        await self._db.conn.commit()
+        return cursor.rowcount
+
     async def recent(
         self, limit: int = 100, device_id: str | None = None, kind: str | None = None
     ) -> list[ActivityEntry]:

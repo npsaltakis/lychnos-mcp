@@ -8,7 +8,7 @@ import { Card, cx } from "./ui";
 
 const RANGES = [7, 30] as const;
 
-const fmtHours = (h: number) => (h >= 10 ? h.toFixed(0) : h.toFixed(1));
+const fmtHours = (h: number) => h.toLocaleString([], { maximumFractionDigits: h >= 10 ? 0 : 1 });
 
 /** Hours on per light per day: one small bar chart per light (one series each, same scale). */
 export function UsageCard() {
@@ -23,7 +23,7 @@ export function UsageCard() {
 
   const max = Math.max(1, ...(report?.devices.flatMap((d) => d.hours) ?? [0]));
   const dayLabel = (iso: string, long = false) =>
-    new Date(`${iso}T12:00:00`).toLocaleDateString([], long ? { weekday: "short", day: "numeric", month: "short" } : { weekday: "narrow" });
+    new Date(`${iso}T12:00:00`).toLocaleDateString([], long ? { weekday: "short", day: "numeric", month: "short" } : { weekday: "short" });
 
   return (
     <Card className="mb-4">
@@ -52,21 +52,23 @@ export function UsageCard() {
       {!report || report.devices.length === 0 ? (
         <p className="text-sm text-muted">{tr("use.empty")}</p>
       ) : (
-        <ul className="space-y-4">
+        <ul className="grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-6 lg:grid-cols-2">
           {report.devices.map((d) => (
             <li key={d.device_id}>
-              <div className="mb-1 flex items-baseline justify-between gap-2 text-sm">
+              <div className="mb-2 flex items-baseline justify-between gap-2 text-sm">
                 <span className="truncate">{d.name}</span>
                 <span className="tabular-nums text-muted">
                   {tr("use.total", { h: fmtHours(d.total_hours) })}
                 </span>
               </div>
-              <div className="flex h-16 items-end gap-0.5 border-b border-line" aria-hidden>
+              <div className="flex h-24 items-end gap-0.5 border-b border-line" aria-hidden>
                 {d.hours.map((h, i) => (
-                  <div key={report.days[i]} className="group relative flex h-full flex-1 items-end">
+                  <div key={report.days[i]} className="group relative flex h-full flex-1 flex-col items-center justify-end">
+                    {days === 7 && <span className="mb-1 text-xs leading-4 tabular-nums text-muted">{fmtHours(h)}</span>}
                     <div
-                      className="w-full rounded-t bg-accent/80 transition-colors group-hover:bg-accent"
-                      style={{ height: h > 0 ? `max(2px, ${(h / max) * 100}%)` : 0 }}
+                      className="w-full max-w-9 rounded-t bg-accent/80 transition-colors group-hover:bg-accent"
+                      // 1.25rem: room for the hours above the tallest bar
+                      style={{ height: h > 0 ? `max(2px, calc((100% - 1.25rem) * ${h / max}))` : 0 }}
                     />
                     <span className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 hidden -translate-x-1/2 whitespace-nowrap rounded-lg border border-line bg-panel-2 px-2 py-1 text-xs text-gray-200 shadow group-hover:block">
                       {dayLabel(report.days[i], true)} · {tr("use.hours", { h: fmtHours(h) })}
@@ -74,7 +76,7 @@ export function UsageCard() {
                   </div>
                 ))}
               </div>
-              {days === 7 && (
+              {days === 7 ? (
                 <div className="mt-1 flex gap-0.5 text-center text-xs text-muted" aria-hidden>
                   {report.days.map((day) => (
                     <span key={day} className="flex-1">
@@ -82,18 +84,26 @@ export function UsageCard() {
                     </span>
                   ))}
                 </div>
+              ) : (
+                <div className="mt-1 flex justify-between text-xs text-muted" aria-hidden>
+                  <span>{dayLabel(report.days[0], true)}</span>
+                  <span>{dayLabel(report.days[report.days.length - 1], true)}</span>
+                </div>
               )}
-              <table className="sr-only">
-                <caption>{d.name}</caption>
-                <tbody>
-                  {report.days.map((day, i) => (
-                    <tr key={day}>
-                      <th scope="row">{dayLabel(day, true)}</th>
-                      <td>{tr("use.hours", { h: fmtHours(d.hours[i]) })}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              {/* The wrapper hides it, not the table: a caption is not clipped by its own table */}
+              <div className="sr-only">
+                <table>
+                  <caption>{d.name}</caption>
+                  <tbody>
+                    {report.days.map((day, i) => (
+                      <tr key={day}>
+                        <th scope="row">{dayLabel(day, true)}</th>
+                        <td>{tr("use.hours", { h: fmtHours(d.hours[i]) })}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </li>
           ))}
         </ul>

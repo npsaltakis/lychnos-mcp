@@ -149,6 +149,8 @@ export const api = {
   setVacation: (body: VacationSettings) => request<VacationStatus>("PUT", "/settings/vacation", body),
   activity: (limit = 100) => request<ActivityEntry[]>("GET", `/activity?limit=${limit}`),
   activityQuery: (query: string) => request<ActivityEntry[]>("GET", `/activity?${query}`),
+  cleanActivity: (olderThanDays: number) =>
+    request<{ deleted: number }>("DELETE", `/activity?older_than_days=${olderThanDays}`),
   notifications: () => request<NotificationView>("GET", "/notifications"),
   saveNotifications: (body: NotificationSettings & { secrets: Record<string, string | null> }) =>
     request<NotificationView>("PUT", "/notifications", body),

@@ -17,7 +17,8 @@
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license">
 </p>
 
-A **local-first** control center for Wi-Fi smart lights on Windows and Linux: a FastAPI backend, a React dashboard
+A **local-first** control center for Wi-Fi smart lights on Windows and Linux, from a desktop PC to a small
+always-on board (it runs every day on an **Arduino UNO Q**): a FastAPI backend, a React dashboard
 and an **MCP server** so you can control your lights from **Claude Desktop** and **Claude Code**
 ("turn the Govee light purple", "turn off all lights", "create a movie-night scene").
 
@@ -38,7 +39,7 @@ The name is also an acronym of what the project is:
 
 | Letter | Stands for | Meaning |
 |---|---|---|
-| **L** | **L**ocal | Everything runs on your own computer and network |
+| **L** | **L**ocal | Everything runs on your own computer or board, and your own network |
 | **Y** | **Y**our-home | Your devices, your data, your rules |
 | **C** | **C**ontrol | One place for every light: dashboard, scenes and Claude |
 | **H** | **H**ub | One backend that speaks each brand's own protocol |
@@ -55,7 +56,7 @@ The name is also an acronym of what the project is:
 
 | Dashboard | Mobile |
 |---|---|
-| ![Dashboard with rooms, all-lights controls, scenes and upcoming automations](docs/screenshots/dashboard.png) | <img src="docs/screenshots/dashboard-mobile.png" alt="Dashboard on a phone" width="260"> |
+| ![Home page: lights by room, scenes, weather, upcoming automations, board health and weight](docs/screenshots/dashboard.png) | <img src="docs/screenshots/dashboard-mobile.png" alt="Dashboard on a phone" width="260"> |
 
 | Log | Log on a phone |
 |---|---|
@@ -75,15 +76,22 @@ The name is also an acronym of what the project is:
 
 ## Features
 
-- **Dashboard** (React + Tailwind, dark, mobile-friendly): per-light cards with on/off, brightness,
-  colour picker, colour temperature and presets; *All lights* controls; scenes; device discovery and
-  registration; live updates over WebSocket; toast notifications.
+- **Dashboard** (React + Tailwind, dark, mobile-friendly): the lights come first, in compact cards with on/off and
+  brightness; colour picker, colour temperature, presets and effects open on demand. *All lights* controls and
+  scenes at the top; weather, upcoming automations, board health and weight at the side (below the lights on a
+  phone); device discovery and registration; live updates over WebSocket; toast notifications.
+- **Installable on a phone** (PWA): add it to the home screen and it opens like an app. See
+  [Install it on your phone](#install-it-on-your-phone).
+- **Board health** (Linux): temperature with a one-hour chart, CPU, memory, storage, Wi-Fi signal, Lychnos' own
+  memory use and uptime of the computer it runs on. Handy for a board with no screen. The card is hidden where
+  there are no readings (Windows, macOS).
 - **Rooms**: group lights into rooms (Living room, Bedroom…). The home page is organised by room, with
   on/off per room, and rooms can be used as targets everywhere (scenes aside), including from Claude.
 - **Automations**: run at a time of day or at sunrise/sunset (± minutes, using your location), on chosen
   weekdays. Actions: activate a scene, switch/colour/dim a light, a room or all lights, or a gradual
   **wake-up light** that fades in over N minutes and stops if you switch the light off. Runs missed while the
-  backend was off are skipped, never replayed. A **sleep light** does the opposite: it dims the lights that are
+  backend was off are skipped, never replayed. *Only when someone is home* skips a run while presence says everyone
+  is away. A **sleep light** does the opposite: it dims the lights that are
   on from their current brightness and switches them off over N minutes.
 - **Govee RGBIC segments**: gradients along the light (presets or two colours, optionally the same on each bar),
   sent locally. Verified on the H6056 light bars (2 bars × 6 segments).
@@ -113,9 +121,10 @@ The name is also an acronym of what the project is:
   computer.
 - **Presence**: knows whether anyone is home from the phones on the home Wi-Fi (MAC address from the computer's
   neighbour table plus a ping; no app on the phone). A *Devices on the network* list helps pick the phone. Shows
-  who is home and since when. After N minutes without an answer (phones sleep their Wi-Fi) someone counts as
-  away; when everyone has left it can switch everything off, and when someone arrives it can switch the lights on
-  or run a scene, optionally only after dark. Verified on hardware (lights off 5 minutes after the phone left).
+  who is home and since when. After N minutes without an answer someone counts as away, but first a
+  sleeping phone is woken and checked again, so a phone in standby does not switch the lights off. When everyone has
+  left it can switch everything off, and when someone arrives it can switch the lights on or run a scene, optionally
+  only after dark. Verified on hardware (lights off after the phone left, on again seconds after it was back).
 - **Vacation mode**: every evening, from sunset (or a set time) to a set end time, lights go on and off at
   random so the home looks lived in; at the end it switches off whatever it lit.
 - **Usage statistics**: hours on per light per day (7 or 30 days), counted from every change, including
@@ -127,14 +136,14 @@ The name is also an acronym of what the project is:
 - **Log**: every switch-on, switch-off, brightness and colour change with its time, who made it (dashboard,
   Claude, a scene, an automation, or an *external* change from Google Home, the vendor app or a wall switch) and
   whether the device confirmed it, plus when a light went offline and came back. Filter by device or type and
-  export to CSV.
+  export to CSV. *Clear old entries* deletes everything older than 30 days (it asks first; usage statistics stay).
 - **Greek / English**: the dashboard is fully bilingual; switch with EL/EN in the sidebar, on the sign-in page or
   in Settings (remembered per browser).
 - **Notifications** (all off by default, each with its own switch and a *Test* button in Settings):
   [ntfy](https://ntfy.sh) (free phone app, no account), Telegram (your own bot), email (SMTP, e.g. Gmail with an
   App Password) and browser push notifications from the dashboard itself. Choose which events notify you: a light
   goes offline / comes back, an automation fails or runs, a command fails, a new weighing. Tokens and passwords are kept in the
-  OS keyring, never in the database or `.env`.
+  OS keyring (or an owner-only file on a headless hub), never in the database or `.env`.
 
   | Channel | Setup |
   |---|---|
@@ -154,6 +163,8 @@ The name is also an acronym of what the project is:
   `delete_automation`, `start_effect`, `stop_effects`, `set_gradient`, `music_mode`, `get_weight`. Automations include `wake_up_fade` and `sleep_fade`. Device, room and colour names (English and Greek) are resolved for you.
 - **Security**: password login, HttpOnly/SameSite=Strict sessions, brute-force lockout, CSRF and DNS
   rebinding protection, API bound to `127.0.0.1`, secrets kept outside the repository.
+- **Keeps itself running**: a watchdog restarts the backend if it hangs, a brand that fails to load is retried every
+  minute without stopping the others, and lights that were not found at startup are searched for again.
 - **Extensible**: a provider/adapter interface; adding a brand does not touch the core, the dashboard or MCP.
 
 ## Supported devices
@@ -205,7 +216,8 @@ All of these are optional and off until you turn them on.
 - **Presence** (Settings → Presence): press *Devices on the network*, find your phone (Android: Settings → Wi-Fi →
   your network → MAC address; entries marked *likely a phone* use a private address) and press *Use*. On the
   phone, set the Wi-Fi MAC type to *device MAC* or *randomised per network*, not *per connection*, or the address
-  keeps changing. Choose what happens when everyone leaves / someone arrives and after how many minutes someone
+  keeps changing. If a phone that is at home shows as away, its address has probably changed: pick it again
+  from the list. Choose what happens when everyone leaves / someone arrives and after how many minutes someone
   counts as away (15 is a safe default).
 - **Vacation mode** (Settings → Vacation mode): pick the start (sunset or a time), the end time and the lights.
   Set your location first (see above) if you use sunset.
@@ -260,7 +272,8 @@ flowchart LR
 
 ## Platforms
 
-Runs on **Windows 10/11**, **Linux desktops** (tested target: Linux Mint / Ubuntu) and macOS. The only
+Runs on **Windows 10/11**, **Linux desktops** (tested target: Linux Mint / Ubuntu), **headless Linux boards**
+(verified on an Arduino UNO Q: Debian 13, ARM64, 2 GB RAM) and macOS. The only
 OS-specific parts are the paths shown below and where secrets are kept (see [Secrets](#secrets-os-keyring-not-env)).
 
 | | Windows | Linux / macOS |
@@ -268,7 +281,7 @@ OS-specific parts are the paths shown below and where secrets are kept (see [Sec
 | venv Python | `.venv\Scripts\python.exe` | `.venv/bin/python` |
 | Run script | `scripts\run-backend.ps1` | `scripts/run-backend.sh` |
 | Data, logs, API token, password hash | `%USERPROFILE%\.smarthome-control\` | `~/.local/share/SmartHomeControl/` |
-| Device keys | Windows Credential Manager | GNOME Keyring / KWallet (Linux), Keychain (macOS) |
+| Device keys | Windows Credential Manager | GNOME Keyring / KWallet (Linux), Keychain (macOS), or a file on a headless hub |
 | Claude Desktop config | `%APPDATA%\Claude\claude_desktop_config.json` | `~/Library/Application Support/Claude/…` (macOS) |
 
 ## Quick start
@@ -363,12 +376,54 @@ journalctl --user -u smarthome-control -f     # logs
 bash scripts/uninstall-autostart.sh    # remove
 ```
 
-It runs as a *user* service, so it can use your desktop keyring (GNOME Keyring/KWallet).
+It runs as a *user* service, so it can use your desktop keyring (GNOME Keyring/KWallet). It waits up to 5 minutes
+for the network before starting, so the lights are found after a reboot.
+
+### Always-on hub (Arduino UNO Q, Raspberry Pi…)
+
+A small Linux board can run Lychnos day and night, with the PC switched off. Verified on an **Arduino UNO Q**
+(lights, Bluetooth scale, presence, automations, reboots); Lychnos uses about 90 MB of memory there.
+
+1. Give the board a **fixed IP**: a DHCP reservation in your router.
+2. Install as in [Linux](#linux-mint--ubuntu--debian). If the board has no recent Node.js, run `npm run build` on
+   your PC and copy `frontend/dist` to the same place on the board.
+3. In `backend/.env` on the board (`192.168.1.50` stands for its address):
+   ```ini
+   SHC_HOST=0.0.0.0
+   SHC_ALLOW_REMOTE=true
+   SHC_ALLOWED_HOSTS=["192.168.1.50"]
+   SHC_SECRET_STORE=file
+   ```
+   `file` is needed because a board without a desktop session has no unlocked keyring (see
+   [Secrets](#secrets-os-keyring-not-env)).
+4. Install the service, and let it run without anyone logged in:
+   ```bash
+   bash scripts/install-autostart.sh
+   sudo loginctl enable-linger "$USER"
+   ```
+5. Moving from a PC: stop the backend there and remove its autostart, so two hubs do not run the same automations,
+   then copy `smarthome.db` to the board's data folder. Device keys are not in the database: run the eWeLink and
+   Govee key setup again on the board.
+6. Point Claude on the PC at the board with `SHC_API_URL` and the board's token (see option B in
+   [Several computers](#several-computers-eg-desktop--laptop)).
+
+The daily backups stay on the board, so copy `<data folder>/backups` to another computer now and then.
+
+### Install it on your phone
+
+Open the dashboard in the phone's browser and choose *Install app* / *Add to Home screen*. Chrome only offers a real
+install, and browser notifications only work, in a **secure context**:
+
+- **HTTPS**, e.g. with Tailscale (option C below): works on every device, recommended.
+- **Plain HTTP at home** (Android Chrome): open `chrome://flags/#unsafely-treat-insecure-origin-as-secure`, add
+  `http://<hub address>:3100`, set it to *Enabled* and relaunch Chrome. This is set on each phone and does not
+  encrypt anything, so use it only for your own hub on a network you trust.
 
 ## Using it with Claude (MCP)
 
-The MCP server talks to the backend's REST API on the **same machine** (it never touches devices directly), so
-**the backend must be running on that machine**. Otherwise the tools return a clear `backend_not_running` error.
+The MCP server talks to the backend's REST API (it never touches devices directly), by default on the **same
+machine**; it can also use a hub elsewhere on the network (`SHC_API_URL`, see below). Either way **the backend must be
+running**. Otherwise the tools return a clear `backend_not_running` error.
 
 Register it with Claude Code and Claude Desktop in one step (uses the correct interpreter path for your OS):
 
@@ -413,7 +468,8 @@ You have three options:
 so every backend can control them, and Claude on each machine talks to its own backend. Scenes, device names and
 the password are per machine.
 
-**B. One central backend over the LAN.** One computer (the *hub*, e.g. the desktop at `192.168.1.19`) runs the
+**B. One central backend over the LAN.** One computer (the *hub*, e.g. a desktop or an
+always-on board at `192.168.1.19`) runs the
 backend; the others use it over the network.
 
 1. **On the hub**, in `backend/.env`:
@@ -499,7 +555,7 @@ Programs (the MCP server, scripts) authenticate with an **API token**; people us
 | Brute force | 5 wrong passwords → lockout, 30 s doubling up to 15 min. |
 | CSRF / WebSocket hijacking | Cookie-authenticated changes, login and WebSocket must come from the dashboard's own origin. |
 | Programs (MCP, scripts) | Bearer token in the per-user data folder (`api_token`, owner-only permissions on Linux/macOS). |
-| Device keys | eWeLink device keys and app credentials in the **OS keyring**. |
+| Device keys | eWeLink device keys and app credentials in the **OS keyring** (or an owner-only file with `SHC_SECRET_STORE=file`). |
 | Repository | No secrets in git: `.env`, `.mcp.json`, database, token, password hash and keys are all outside the repo or git-ignored. |
 | Device control | Only explicitly registered devices; every command is validated against the device's capabilities and ranges. |
 
@@ -543,6 +599,7 @@ All settings are environment variables with the `SHC_` prefix (or `backend/.env`
 | `SHC_COMMAND_TIMEOUT_S` | `5` | Per-command timeout, including confirmation |
 | `SHC_SECRET_STORE` | `keyring` | `file` keeps keys in `<data dir>/secrets.json` (headless Linux) |
 | `SHC_SESSION_TTL_HOURS` | `168` | Dashboard session lifetime |
+| `SHC_DATA_DIR` | per OS (see [Platforms](#platforms)) | Where the database, token, logs and backups live |
 | `SHC_ALLOW_REMOTE` / `SHC_ALLOWED_HOSTS` | `false` / `[]` | Required to expose beyond localhost |
 | `SHC_API_URL` *(MCP server)* | `http://127.0.0.1:3100` | Backend the MCP server talks to |
 | `SHC_API_TOKEN` *(MCP server)* | token file | Token for a backend on another computer |
@@ -552,7 +609,7 @@ All settings are environment variables with the `SHC_` prefix (or `backend/.env`
 ```
 backend/                 FastAPI backend (Python 3.11+)
   app/api/               REST routes, WebSocket, auth dependencies
-  app/core/              config, logging, errors, passwords, API token
+  app/core/              config, logging, errors, passwords, API token, secrets, watchdog
   app/domain/            brand-independent models: capabilities, state, commands, scenes
   app/providers/         device integrations (one package per protocol)
     base.py              DeviceProvider interface
@@ -562,7 +619,8 @@ backend/                 FastAPI backend (Python 3.11+)
     wiz_lan/             WiZ LAN (UDP)
     shelly_lan/          Shelly LAN (HTTP)
   app/services/          DeviceService, SceneService, StateStore, EventBus, AuthService, automations,
-                         presence, vacation, effects, usage, backups, Telegram bot, notifications
+                         presence, vacation, effects, usage, weather, scale, board health, backups, Telegram bot,
+                         notifications
   app/persistence/       SQLite + migrations
   app/integrations/      one-time cloud helpers (eWeLink key setup)
   tests/                 pytest (fake provider lives only here)
@@ -606,12 +664,14 @@ cd frontend;    npm run dev      # http://127.0.0.1:5173
 | eWeLink setup saves 0 devices | You logged in with an account that does not have the lights (e.g. the developer account). Run it again and log in with the account of the eWeLink phone app. |
 | eWeLink developer console shows "Application data is syncing" | A new app takes 5–15 minutes to appear; refresh the page later. |
 | Scale not found by the search | Stand on it while the search runs (it only broadcasts then); move it closer to the computer; check that Bluetooth is on. |
-| Presence says *away* although you are home | Set the phone's Wi-Fi MAC type to *device MAC* or *per network* (not *per connection*) and check the MAC in Settings → Presence. Raise *Away after* to 15 minutes: phones in standby answer late. |
+| Presence says *away* although you are home | Set the phone's Wi-Fi MAC type to *device MAC* or *per network* (not *per connection*) and check the MAC in Settings → Presence: it may have changed, so pick the phone again. Raise *Away after* to 15 minutes: phones in standby answer late. |
 | Music mode: "needs a Govee API key" | Store the key with `python -m app.integrations.govee_key` (see *Setting up the extras*). |
 | Music mode does nothing | It goes through Govee's cloud: check the internet connection and that the light is in the same Govee account as the key. |
 | No weather on the home page | Set the location (Settings → Location). If an address is not found, try just the street and town, or just the town. The weather needs internet. |
 | Telegram commands get no answer | Commands are accepted only from the Chat ID in Settings; press *Find chat* before turning commands on (afterwards the bot reads the messages itself). |
-| Claude says `backend_not_running` | Start `scripts\run-backend.ps1`. |
+| Claude says `backend_not_running` | Start `scripts\run-backend.ps1`, or on a Linux hub `systemctl --user start smarthome-control`. If the hub is another machine, check `SHC_API_URL`. |
+| The phone does not offer to install the dashboard | It needs a secure context: see [Install it on your phone](#install-it-on-your-phone). |
+| No board health card | It is shown only on Linux. |
 | Claude Desktop → Settings → Developer shows **"No servers added"** | On Windows the Claude app is an MSIX package: when `register_mcp.py` runs from a terminal *inside* the Claude app, its write to `claude_desktop_config.json` lands in a private copy. Click **Edit config** there and paste the `mcpServers` snippet the script prints, then restart Claude Desktop. |
 | Different password/devices depending on where the backend was started | Use the default data folder (`%USERPROFILE%\.smarthome-control`, outside AppData) or set `SHC_DATA_DIR` explicitly. Folders under AppData are redirected for programs started from packaged apps such as the Claude app. |
 
@@ -636,11 +696,11 @@ cd frontend;    npm run dev      # http://127.0.0.1:5173
 - [x] Weather card, cloudy-earlier sunset automations, scenes with gradient / effect / music
 - [x] WiZ and Shelly providers (awaiting hardware verification)
 - [x] Bluetooth bathroom scales (Eufy C20 verified; Xiaomi formats), weight card and chart, MCP `get_weight`
-- [ ] Move the hub to an always-on board (Arduino UNO Q): headless keyring fallback, LAN binding, linger for the
-  systemd service
+- [x] Always-on hub on an Arduino UNO Q: secrets without a keyring, LAN access, start after a reboot
+- [x] New home page (lights first), board health card, install on a phone
 - [ ] Sensor-based automations on the UNO Q: clap switch, bedside button, motion and light sensors
 - [ ] More providers: Matter, …
 
 ## License
 
-Not yet chosen. Add a `LICENSE` file before publishing (MIT is a common choice for projects like this).
+[MIT](LICENSE)

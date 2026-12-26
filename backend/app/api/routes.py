@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response, status
@@ -534,3 +535,13 @@ async def list_activity(
     kind: Literal["commands", "changes", "availability"] | None = Query(None),
 ) -> list[ActivityEntry]:
     return await activity.recent(limit, device_id, kind)
+
+
+class ActivityCleanup(BaseModel):
+    deleted: int
+
+
+@api.delete("/activity", tags=["history"])
+async def clean_activity(activity: Activity, older_than_days: int = Query(ge=1, le=3650)) -> ActivityCleanup:
+    """Delete old log entries. Usage statistics are kept separately and do not change."""
+    return ActivityCleanup(deleted=await activity.delete_before(utcnow() - timedelta(days=older_than_days)))
