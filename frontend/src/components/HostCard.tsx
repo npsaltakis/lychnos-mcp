@@ -13,12 +13,16 @@ const GB = 1024 ** 3;
 const num = (n: number, digits = 0) =>
   n.toLocaleString(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
-function Meter({ label, value, percent, warn }: { label: string; value: string; percent: number; warn: boolean }) {
+/** One bar: how much is used, with the percentage in the same column on every row. */
+function Meter({ label, detail, percent, warn }: { label: string; detail?: string; percent: number; warn: boolean }) {
   return (
     <div>
       <div className="flex items-baseline justify-between gap-2 text-sm">
         <dt className="text-muted">{label}</dt>
-        <dd className="whitespace-nowrap tabular-nums">{value}</dd>
+        <dd className="whitespace-nowrap tabular-nums">
+          {detail && <span className="text-xs text-muted">{detail}</span>}
+          <span className="inline-block min-w-11 text-right">{Math.round(percent)}%</span>
+        </dd>
       </div>
       <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-panel-2" aria-hidden>
         <div className={cx("h-full rounded-full", warn ? "bg-red-400" : "bg-accent")} style={{ width: `${Math.min(100, Math.max(1, percent))}%` }} />
@@ -104,12 +108,12 @@ export function HostCard() {
 
       <dl className="mt-3 space-y-2.5">
         {host.cpu_percent !== null && (
-          <Meter label="CPU" value={`${host.cpu_percent}%`} percent={host.cpu_percent} warn={host.cpu_percent >= 90} />
+          <Meter label="CPU" percent={host.cpu_percent} warn={host.cpu_percent >= 90} />
         )}
         {host.memory_total_mb !== null && host.memory_used_mb !== null && (
           <Meter
             label="RAM"
-            value={`${num(host.memory_used_mb / 1024, 1)} / ${num(host.memory_total_mb / 1024, 1)} GB`}
+            detail={`${num(host.memory_used_mb / 1024, 1)} / ${num(host.memory_total_mb / 1024, 1)} GB`}
             percent={(host.memory_used_mb / host.memory_total_mb) * 100}
             warn={host.memory_used_mb / host.memory_total_mb >= 0.9}
           />
@@ -118,7 +122,7 @@ export function HostCard() {
           <Meter
             key={d.path}
             label={tr(i === 0 ? "host.disk" : "host.home")}
-            value={tr("host.free", { n: num(d.free_bytes / GB, 1) })}
+            detail={tr("host.free", { n: num(d.free_bytes / GB, 1) })}
             percent={(1 - d.free_bytes / d.total_bytes) * 100}
             warn={d.free_bytes / d.total_bytes <= 0.1}
           />
