@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import type { Scene } from "../api/types";
 import { AllLights, summarizeBatch } from "../components/AllLights";
+import { HostCard } from "../components/HostCard";
 import { RoomSection } from "../components/RoomSection";
 import { WeatherCard } from "../components/WeatherCard";
 import { WeightCard } from "../components/WeightCard";
@@ -127,6 +128,7 @@ export function Dashboard() {
                 </ul>
               </Card>
             )}
+            <HostCard />
           </div>
           <WeightCard />
         </aside>

@@ -16,6 +16,7 @@ import type {
   Scene,
   SceneInput,
   SystemInfo,
+  HostStatus,
   BackupFile,
   UsageReport,
   ScaleCandidate,
@@ -82,6 +83,7 @@ export const api = {
   login: (password: string) => request<{ authenticated: boolean }>("POST", "/auth/login", { password }),
   logout: () => request<{ authenticated: boolean }>("POST", "/auth/logout"),
   systemInfo: () => request<SystemInfo>("GET", "/system/info"),
+  systemHost: () => request<HostStatus>("GET", "/system/host"),
   devices: () => request<DeviceView[]>("GET", "/devices"),
   scan: (timeout_s?: number) => request<DeviceView[]>("POST", "/discovery/scan", { timeout_s }),
   updateDevice: (id: string, patch: { name?: string; registered?: boolean }) =>

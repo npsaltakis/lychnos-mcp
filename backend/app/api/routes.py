@@ -28,6 +28,7 @@ from app.services.usage_service import UsageReport
 from app.services.scale_service import AddScale, ScaleCandidate, ScaleStatus, ScaleUpdate
 from app.services.weather_service import WeatherReport
 from app.services.effect_service import EffectRequest, RunningEffect
+from app.services.host_service import HostStatus
 from app.services.presence_service import Neighbor, PresenceSettings, PresenceStatus
 from app.services.vacation_service import VacationSettings, VacationStatus
 from app.domain.notifications import NotificationUpdate, NotificationView, PushSubscription
@@ -116,6 +117,12 @@ async def system_info(request: Request, devices: Devices) -> dict[str, object]:
         "poll_interval_s": settings.poll_interval_s,
         "remote_access": settings.allow_remote,
     }
+
+
+@api.get("/system/host", tags=["system"])
+async def system_host(request: Request) -> HostStatus:
+    """Temperature, CPU, memory and disks of the computer Lychnos runs on."""
+    return request.app.state.host_service.status()
 
 
 @api.get("/system/backups", tags=["system"])

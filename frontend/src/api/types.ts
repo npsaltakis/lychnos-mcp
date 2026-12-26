@@ -122,6 +122,23 @@ export interface SystemInfo {
   remote_access: boolean;
 }
 
+/** Health of the computer Lychnos runs on (Linux only). */
+export interface HostStatus {
+  available: boolean;
+  model: string | null;
+  temperature_c: number | null;
+  cpu_percent: number | null;
+  memory_total_mb: number | null;
+  memory_used_mb: number | null;
+  app_memory_mb: number | null;
+  disks: { path: string; total_bytes: number; free_bytes: number }[];
+  wifi_signal: number | null;
+  uptime_s: number | null;
+  temperature_history: number[];
+  cpu_history: number[];
+  interval_s: number;
+}
+
 export interface Room {
   id: string;
   name: string;

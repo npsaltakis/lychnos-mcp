@@ -41,6 +41,7 @@ from app.core.secrets import SecretStore, secret_store_from_settings
 from app.services.automation_service import AutomationService
 from app.services.vacation_service import VacationService
 from app.services.backup_service import BackupService
+from app.services.host_service import HostService
 from app.services.telegram_bot import TelegramBot
 from app.services.usage_service import UsageService
 from app.services.presence_service import PresenceService
@@ -134,6 +135,8 @@ def create_app(
         app.state.weather_service = weather_service
         backup_service = BackupService(db, settings.data_dir / "backups")
         app.state.backup_service = backup_service
+        host_service = HostService()
+        app.state.host_service = host_service
         presence_service = PresenceService(
             SettingsRepository(db), device_service, scene_service, bus, automation_service.get_location,
             presence_scanner,
@@ -159,6 +162,7 @@ def create_app(
         await automation_service.start()
         await vacation_service.start()
         await backup_service.start()
+        await host_service.start()
         await presence_service.start()
         await scale_service.start()
         if weather_enabled:
@@ -182,6 +186,7 @@ def create_app(
             await presence_service.stop()
             await scale_service.stop()
             await weather_service.stop()
+            await host_service.stop()
             await backup_service.stop()
             await vacation_service.stop()
             await automation_service.stop()
