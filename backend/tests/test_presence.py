@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
 
-from app.services.presence_service import Neighbor, normalize_mac
+from app.services.presence_service import Neighbor, PresenceService, normalize_mac
 from tests.conftest import AUTH, register_all
 
 PHONE = "AA-BB-CC-11-22-33"
@@ -147,3 +147,94 @@ def test_unseen_phone_triggers_a_subnet_sweep(client: TestClient) -> None:
     assert scanner.probed[-1] == ["192.168.1.50"]
     client.portal.call(service.scan, t0 + timedelta(minutes=4))  # unseen 4 min: the IP may have changed
     assert len(scanner.probed[-1]) == 254
+
+
+def _restarted(client: TestClient, scanner: FakeScanner, now: datetime) -> PresenceService:
+    """A new service on the same database, as after a restart."""
+    old = client.app.state.presence_service
+    new = PresenceService(
+        old._repo, old._devices, old._scenes, old._bus, old._location, scanner, tick_s=3600, confirm_wait_s=0
+    )
+    new._settings = old._settings
+    client.portal.call(new.restore, now)
+    return new
+
+
+def _home_with_actions(client: TestClient, t0: datetime) -> tuple[str, FakeScanner]:
+    ids = register_all(client)
+    service = client.app.state.presence_service
+    service._scanner = scanner = FakeScanner()
+    service._confirm_wait_s = 0
+    client.put("/api/settings/presence", json={
+        "enabled": True, "people": [{"name": "Νίκος", "mac": PHONE}], "away_after_min": 15,
+        "on_leave": "all_off", "on_arrive": "all_on", "arrive_only_dark": False,
+    }, headers=AUTH)
+    client.portal.call(service.scan, t0)
+    return ids["Desk Bar"], scanner
+
+
+def _switch(client: TestClient, device_id: str, on: bool) -> None:
+    client.post(f"/api/devices/{device_id}/commands", json={"type": "set_power", "on": on}, headers=AUTH)
+
+
+def test_restart_while_the_phone_sleeps_does_not_switch_lights_on(client: TestClient) -> None:
+    t0 = datetime(2026, 12, 27, 1, tzinfo=timezone.utc)
+    desk, scanner = _home_with_actions(client, t0)
+    _switch(client, desk, False)  # asleep, lights off
+
+    t1 = t0 + timedelta(hours=2)  # power cut at night
+    scanner.present = False
+    service = _restarted(client, scanner, t1)
+    assert service.anyone_home() is True
+    client.portal.call(service.scan, t1 + timedelta(minutes=1))
+    assert service.anyone_home() is True
+    scanner.present = True  # the phone wakes up: not an arrival
+    client.portal.call(service.scan, t1 + timedelta(minutes=10))
+    assert service.anyone_home() is True
+    assert _power(client, desk) is False
+
+
+def test_restart_still_notices_that_someone_left_or_arrives(client: TestClient) -> None:
+    t0 = datetime(2026, 12, 27, 9, tzinfo=timezone.utc)
+    desk, scanner = _home_with_actions(client, t0)
+    _switch(client, desk, True)
+
+    scanner.present = False
+    service = _restarted(client, scanner, t0)
+    client.portal.call(service.scan, t0 + timedelta(minutes=14))
+    assert _power(client, desk) is True
+    client.portal.call(service.scan, t0 + timedelta(minutes=16))  # no answer for the whole limit: left
+    assert service.anyone_home() is False and _power(client, desk) is False
+
+    service = _restarted(client, scanner, t0 + timedelta(hours=1))  # restarted while away
+    assert service.anyone_home() is False
+    scanner.present = True
+    client.portal.call(service.scan, t0 + timedelta(hours=1, minutes=1))
+    assert service.anyone_home() is True and _power(client, desk) is True
+
+
+def test_first_start_with_a_sleeping_phone_waits_before_deciding(client: TestClient) -> None:
+    t0 = datetime(2026, 12, 27, 1, tzinfo=timezone.utc)
+    desk, scanner = _home_with_actions(client, t0)
+    _switch(client, desk, False)
+    service = client.app.state.presence_service
+    client.portal.call(service._repo.set, "presence_state", None)  # nothing remembered
+    scanner.present = False
+    service = _restarted(client, scanner, t0)
+    client.portal.call(service.scan, t0)
+    assert service.anyone_home() is None
+    scanner.present = True
+    client.portal.call(service.scan, t0 + timedelta(minutes=5))
+    assert service.anyone_home() is True and _power(client, desk) is False
+
+
+def test_clock_correction_after_boot_does_not_count_as_absence(client: TestClient) -> None:
+    t0 = datetime(2026, 12, 27, 1, tzinfo=timezone.utc)
+    desk, scanner = _home_with_actions(client, t0)
+    _switch(client, desk, True)
+    scanner.present = False
+    service = _restarted(client, scanner, t0)
+    jump = timedelta(hours=3)
+    service.shift_clock(jump)
+    client.portal.call(service.scan, t0 + jump + timedelta(minutes=5))
+    assert service.anyone_home() is True and _power(client, desk) is True

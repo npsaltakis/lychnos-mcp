@@ -12,6 +12,10 @@ ICMP ping, so a phone that is not "reachable" gets a stronger check: a wake-up p
 neighbour table. Before "everyone left" switches the lights off, the missing phones are checked
 again a few times over about a minute.
 
+Who was home is remembered across restarts. After a restart (or a power cut) a phone that was home
+gets the full ``away_after_min`` to answer, so a phone that happens to be asleep is not mistaken for
+someone who left and then "arrived", which would switch the lights on in the middle of the night.
+
 Actions (both optional):
 - the last person leaves → switch every light off
 - the first person arrives → switch the lights on or run a scene (optionally only when it is dark)
@@ -26,6 +30,7 @@ import re
 import socket
 import subprocess
 import sys
+import time
 from datetime import datetime, timedelta
 from typing import Literal, Protocol
 
@@ -42,6 +47,8 @@ from app.services.sun import sun_event
 log = logging.getLogger(__name__)
 
 SETTINGS_KEY = "presence"
+STATE_KEY = "presence_state"  # who was home, to survive a restart
+CLOCK_JUMP = timedelta(seconds=5)  # boards without a clock battery jump when the time is synced after boot
 SOURCE = "presence"
 TICK_S = 60.0
 SWEEP_EVERY = timedelta(minutes=10)
@@ -239,12 +246,16 @@ class PresenceService:
         self._since: dict[str, datetime] = {}
         self._anyone_home: bool | None = None
         self._last_sweep: datetime | None = None
+        self._assumed_home: dict[str, datetime] = {}  # after a restart: home until this moment
+        self._learn_until: datetime | None = None
+        self._saved: dict | None = None
         self._task: asyncio.Task[None] | None = None
 
     async def start(self) -> None:
         raw = await self._repo.get(SETTINGS_KEY)
         if raw:
             self._settings = PresenceSettings.model_validate(raw)
+        await self.restore(utcnow())
         self._task = asyncio.create_task(self._loop(), name="presence")
 
     async def stop(self) -> None:
@@ -254,6 +265,47 @@ class PresenceService:
                 await self._task
             except (asyncio.CancelledError, Exception):
                 pass
+
+    async def restore(self, now: datetime) -> None:
+        """Continue from what was known before the restart."""
+        state = await self._repo.get(STATE_KEY)
+        if not self._settings.enabled or not isinstance(state, dict):
+            return
+        known = {p.mac: state[p.mac] for p in self._settings.people if isinstance(state.get(p.mac), dict)}
+        if len(known) < len(self._settings.people) or not known:
+            return
+        for mac, row in known.items():
+            self._person_home[mac] = bool(row.get("home"))
+            if row.get("since"):
+                self._since[mac] = datetime.fromisoformat(row["since"])
+            if row.get("ip"):
+                self._ip[mac] = row["ip"]
+            if row.get("home"):
+                self._assumed_home[mac] = now + timedelta(minutes=self._settings.away_after_min)
+        self._anyone_home = any(self._person_home[mac] for mac in known)
+        self._saved = state
+
+    async def _save(self) -> None:
+        """Store who is home; written only when it changes."""
+        state = {
+            p.mac: {
+                "home": self._person_home.get(p.mac, False),
+                "since": since.isoformat() if (since := self._since.get(p.mac)) else None,
+                "ip": self._ip.get(p.mac),
+            }
+            for p in self._settings.people
+        }
+        if state != self._saved:
+            await self._repo.set(STATE_KEY, state)
+            self._saved = state
+
+    def shift_clock(self, jump: timedelta) -> None:
+        """The computer's clock was corrected: no time really passed, so move the timers with it."""
+        self._last_seen = {m: t + jump for m, t in self._last_seen.items()}
+        self._assumed_home = {m: t + jump for m, t in self._assumed_home.items()}
+        if self._learn_until is not None:
+            self._learn_until += jump
+        self._last_sweep = None
 
     # ------------------------------------------------------------------ API
 
@@ -284,6 +336,9 @@ class PresenceService:
         await self._repo.set(SETTINGS_KEY, settings.model_dump())
         self._settings = settings
         self._anyone_home = None  # re-learn without firing actions
+        self._learn_until = None
+        await self._repo.set(STATE_KEY, None)
+        self._saved = None
         self._last_sweep = None
         self._bus.publish(EventType.AUTOMATIONS_CHANGED)
         return self.status()
@@ -301,10 +356,17 @@ class PresenceService:
 
     async def _loop(self) -> None:
         first = True
+        wall, mono = utcnow(), time.monotonic()
         while True:
             # First check soon after start, so the status is not "unknown" for a whole minute
             await asyncio.sleep(min(5.0, self._tick_s) if first else self._tick_s)
             first = False
+            wall_now, mono_now = utcnow(), time.monotonic()
+            jump = (wall_now - wall) - timedelta(seconds=mono_now - mono)
+            wall, mono = wall_now, mono_now
+            if abs(jump) > CLOCK_JUMP:
+                log.info("presence: clock corrected", extra={"ctx": {"seconds": round(jump.total_seconds())}})
+                self.shift_clock(jump)
             if not self._settings.enabled or not self._settings.people:
                 continue
             try:
@@ -335,6 +397,7 @@ class PresenceService:
                 seen.add(mac)
         for mac in seen:
             self._last_seen[mac] = now
+            self._assumed_home.pop(mac, None)
         if self._anyone_home and not any(self._is_home(m, now) for m in macs):
             await self._confirm_away(macs, now)
         await self.evaluate(now)
@@ -352,10 +415,18 @@ class PresenceService:
                     return
 
     def _is_home(self, mac: str, now: datetime) -> bool:
+        if (until := self._assumed_home.get(mac)) is not None and now < until:
+            return True
         seen = self._last_seen.get(mac)
         return seen is not None and now - seen < timedelta(minutes=self._settings.away_after_min)
 
     async def evaluate(self, now: datetime) -> None:
+        if self._anyone_home is None and not any(self._is_home(p.mac, now) for p in self._settings.people):
+            # Nothing known yet: a sleeping phone is not an empty home, give it time to answer
+            if self._learn_until is None:
+                self._learn_until = now + timedelta(minutes=self._settings.away_after_min)
+            if now < self._learn_until:
+                return
         for p in self._settings.people:
             here = self._is_home(p.mac, now)
             if self._person_home.get(p.mac) != here:
@@ -365,6 +436,7 @@ class PresenceService:
         home = any(self._is_home(p.mac, now) for p in self._settings.people)
         before = self._anyone_home
         self._anyone_home = home
+        await self._save()
         if before is None or before == home:
             return  # first reading after start/change: learn only, do nothing
         log.info("presence changed", extra={"ctx": {"anyone_home": home}})
