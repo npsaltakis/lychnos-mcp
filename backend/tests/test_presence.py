@@ -118,9 +118,9 @@ def test_sleeping_phone_is_checked_again_before_lights_go_off(client: TestClient
     client.portal.call(service.scan, t0 + timedelta(minutes=5))
     assert _power(client, desk) is True
 
-    # 16 minutes unseen, but the phone answers the 3rd final check: still home, lights stay on
+    # 16 minutes unseen, but the phone answers the 5th final check (the scan itself pings once first): still home, lights stay on
     scanner.pings = 0
-    scanner.wake_on_ping = 3
+    scanner.wake_on_ping = 6
     client.portal.call(service.scan, t0 + timedelta(minutes=16))
     assert service.status(t0 + timedelta(minutes=16)).anyone_home is True
     assert _power(client, desk) is True

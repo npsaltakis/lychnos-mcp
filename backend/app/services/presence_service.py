@@ -46,7 +46,7 @@ SOURCE = "presence"
 TICK_S = 60.0
 SWEEP_EVERY = timedelta(minutes=10)
 MISSING_SWEEP_AFTER = timedelta(minutes=3)  # unseen this long: its IP may have changed, sweep again
-CONFIRM_TRIES = 3  # extra checks before "everyone left" acts
+CONFIRM_TRIES = 5  # extra checks before "everyone left" acts
 CONFIRM_WAIT_S = 20.0
 PROBE_WAIT_S = 6.0  # a sleeping phone can take 5+ s to answer the ARP lookup
 WAKE_PORTS = (9, 5353)  # discard + mDNS: phones (Android and iPhone) wake their Wi-Fi for mDNS
