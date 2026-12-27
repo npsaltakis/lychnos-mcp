@@ -267,6 +267,19 @@ class EwelinkLanProvider(DeviceProvider):
             )
         return devices
 
+    async def locate(self, device: DeviceRecord) -> str | None:
+        """Ask the network again with an empty mDNS cache: the running one may still hold the old address."""
+        deviceid = device.native_id
+        interfaces: Any = [self._settings.lan_interface_ip] if self._settings.lan_interface_ip else None
+        azc = AsyncZeroconf(interfaces=interfaces) if interfaces else AsyncZeroconf()
+        before = self._seen.get(deviceid)
+        try:
+            await self._resolve(azc.zeroconf, f"eWeLink_{deviceid}.{SERVICE_TYPE}", deviceid)
+        finally:
+            await azc.async_close()
+        found = self._seen.get(deviceid)
+        return found.ip if found is not None and found is not before else None
+
     async def get_state(self, device: DeviceRecord) -> DeviceState:
         deviceid = device.native_id
         if deviceid not in self._seen:

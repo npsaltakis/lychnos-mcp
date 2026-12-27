@@ -238,3 +238,38 @@ def test_clock_correction_after_boot_does_not_count_as_absence(client: TestClien
     service.shift_clock(jump)
     client.portal.call(service.scan, t0 + jump + timedelta(minutes=5))
     assert service.anyone_home() is True and _power(client, desk) is True
+
+
+def test_light_with_a_new_address_is_still_switched_off_on_leave(client: TestClient, provider) -> None:
+    t0 = datetime(2026, 12, 27, 9, tzinfo=timezone.utc)
+    desk, scanner = _home_with_actions(client, t0)
+    _switch(client, desk, True)
+    provider.lights["aa:01"].address = "10.0.0.77"  # the router handed out new addresses
+    scanner.present = False
+    client.portal.call(client.app.state.presence_service.scan, t0 + timedelta(minutes=16))
+    assert provider.lights["aa:01"].state.power is False
+
+
+def test_unreachable_light_is_switched_off_later_when_it_answers(client: TestClient, provider) -> None:
+    t0 = datetime(2026, 12, 27, 9, tzinfo=timezone.utc)
+    desk, scanner = _home_with_actions(client, t0)
+    _switch(client, desk, True)
+    service, light = client.app.state.presence_service, provider.lights["aa:01"]
+    light.online = False
+    scanner.present = False
+    client.portal.call(service.scan, t0 + timedelta(minutes=16))
+    assert service.anyone_home() is False and light.state.power is True
+    client.portal.call(service.scan, t0 + timedelta(minutes=17))
+    assert light.state.power is True
+
+    light.online, light.address = True, "10.0.0.78"
+    devices = client.app.state.device_service
+    devices._located_at.clear()
+    client.portal.call(devices._safe_refresh, desk)  # second failure in a row: offline
+    client.portal.call(devices._find_lost)
+    client.portal.call(service.scan, t0 + timedelta(minutes=20))
+    assert light.state.power is False
+
+    _switch(client, desk, True)  # switched on remotely afterwards: left alone
+    client.portal.call(service.scan, t0 + timedelta(minutes=21))
+    assert light.state.power is True

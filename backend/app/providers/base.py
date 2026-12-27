@@ -21,6 +21,9 @@ from app.core.errors import InvalidCommandError
 from app.domain.models import RGB, Command, DeviceRecord, DeviceState, DiscoveredDevice
 
 
+LOCATE_TIMEOUT_S = 2.0
+
+
 class ProviderEventSink(Protocol):
     async def state_reported(
         self, provider: str, native_id: str, state: DeviceState, *, partial: bool = False
@@ -52,6 +55,16 @@ class DeviceProvider(ABC):
     @abstractmethod
     async def execute(self, device: DeviceRecord, command: Command) -> DeviceState | None:
         """Send a command; return the state reported by the device afterwards, or None."""
+
+    async def locate(self, device: DeviceRecord) -> str | None:
+        """Look for one known device again; its current address, or None when it is not found.
+
+        Called when the device stopped answering: the router may have given it a new address.
+        """
+        for found in await self.discover(LOCATE_TIMEOUT_S):
+            if found.native_id == device.native_id:
+                return found.address
+        return None
 
     def segment_count(self, device: DeviceRecord) -> int:
         """How many separately coloured segments the light has (0 = not supported)."""

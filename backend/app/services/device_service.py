@@ -18,6 +18,7 @@ from app.core.errors import (
     AppError,
     CapabilityNotSupportedError,
     DeviceNotRegisteredError,
+    DeviceOfflineError,
     DeviceTimeoutError,
     InvalidCommandError,
     NotFoundError,
@@ -57,6 +58,10 @@ log = logging.getLogger(__name__)
 
 # Delays (seconds) before each attempt of the first state read after startup.
 INITIAL_REFRESH_DELAYS_S = (0, 3, 10, 30)
+
+# A device that stopped answering is looked for again (its address may have changed), but not more often.
+LOCATE_EVERY_S = 60.0
+LOCATE_LIMIT_S = 6.0
 
 UNSET: object = object()  # "argument not given" marker (None is a meaningful value)
 
@@ -152,6 +157,7 @@ class DeviceService:
         self.command_listeners: list[Callable[[str, str], None]] = []
         # Lights in music mode; any other command takes them out of it.
         self._music_on: set[str] = set()
+        self._located_at: dict[str, float] = {}
         self.command_listeners.append(lambda device_id, _source: self._music_on.discard(device_id))
 
     # ------------------------------------------------------------------ lifecycle
@@ -341,6 +347,37 @@ class DeviceService:
             except Exception:
                 log.exception("initial refresh crashed", extra={"ctx": {"device_id": device_id}})
                 return
+
+    async def _locate(self, device: DeviceRecord) -> bool:
+        """Look for a device that does not answer; True when it was found (address updated)."""
+        self._located_at[device.id] = time.monotonic()
+        try:
+            address = await asyncio.wait_for(self._providers.get(device.provider).locate(device), LOCATE_LIMIT_S)
+        except Exception as exc:
+            log.info("device search failed", extra={"ctx": {"device_id": device.id, "error": repr(exc)}})
+            return False
+        if not address:
+            return False
+        if address != device.address:
+            log.info("device found at a new address", extra={"ctx": {"device_id": device.id}})
+            await self.address_changed(device.provider, device.native_id, address)
+        return True
+
+    async def _find_lost(self) -> None:
+        """Search for registered devices that are offline, then read their state."""
+        now = time.monotonic()
+        lost = [
+            d for d in self._registered()
+            if self._store.get(d.id).availability is Availability.OFFLINE
+            and self._providers.has(d.provider)
+            and now - self._located_at.get(d.id, -LOCATE_EVERY_S) >= LOCATE_EVERY_S
+        ]
+
+        async def find(device: DeviceRecord) -> None:
+            if await self._locate(device) and device.capabilities.supports_state_query:
+                await self._safe_refresh(device.id)
+
+        await asyncio.gather(*(find(d) for d in lost))
 
     async def _safe_refresh(self, device_id: str) -> None:
         try:
@@ -533,22 +570,16 @@ class DeviceService:
             recent = [c for c in self._recent_commands.get(device.id, []) if now - c[1] < COMMAND_ATTRIBUTION_S]
             self._recent_commands[device.id] = [*recent, (command, now)]
             self._store.set_pending(device.id, PendingCommand(command_id=command_id, command=command))
-            error: AppError | None = None
-            observed: DeviceState | None = None
             try:
-                provider = self._providers.get(device.provider)
-                observed = await asyncio.wait_for(
-                    provider.execute(device, command), timeout=self._settings.command_timeout_s
-                )
-            except TimeoutError:
-                error = DeviceTimeoutError(
-                    f"{device.name} did not respond in time", details={"device_id": device.id}
-                )
-            except AppError as exc:
-                error = exc
-            except Exception as exc:
-                log.exception("command crashed", extra={"ctx": {"device_id": device.id}})
-                error = ProviderError(f"Command to {device.name} failed: {exc}")
+                observed, error = await self._send(device, command)
+                # No answer: the router may have given it a new address. Find it and try once more.
+                if (
+                    isinstance(error, (DeviceOfflineError, DeviceTimeoutError))
+                    and source not in QUIET_SOURCES
+                    and await self._locate(device)
+                ):
+                    device = self._devices.get(device.id, device)
+                    observed, error = await self._send(device, command)
             finally:
                 self._store.clear_pending(device.id, command_id)
 
@@ -606,6 +637,23 @@ class DeviceService:
             except Exception:
                 log.exception("activity log write failed")
         return result
+
+    async def _send(self, device: DeviceRecord, command: Command) -> tuple[DeviceState | None, AppError | None]:
+        """One attempt: (state the device reported, error)."""
+        try:
+            provider = self._providers.get(device.provider)
+            return await asyncio.wait_for(
+                provider.execute(device, command), timeout=self._settings.command_timeout_s
+            ), None
+        except TimeoutError:
+            return None, DeviceTimeoutError(
+                f"{device.name} did not respond in time", details={"device_id": device.id}
+            )
+        except AppError as exc:
+            return None, exc
+        except Exception as exc:
+            log.exception("command crashed", extra={"ctx": {"device_id": device.id}})
+            return None, ProviderError(f"Command to {device.name} failed: {exc}")
 
     # ------------------------------------------------------------------ provider events (sink)
 
@@ -730,3 +778,4 @@ class DeviceService:
             ]
             if targets:
                 await asyncio.gather(*(self._safe_refresh(t) for t in targets))
+            await self._find_lost()

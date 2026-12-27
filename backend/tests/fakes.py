@@ -43,6 +43,7 @@ class FakeLight:
     report_state: bool = True  # False -> behaves like a device without read-back
     ignore_commands: bool = False  # True -> device accepts but does not change (mismatch)
     delay_s: float = 0.0
+    address: str = "10.0.0.1"  # change it to simulate a new address from the router
 
 
 class FakeProvider(DeviceProvider):
@@ -65,7 +66,7 @@ class FakeProvider(DeviceProvider):
                 name=light.name,
                 manufacturer=self.manufacturer,
                 model="FK-1",
-                address="10.0.0.1",
+                address=light.address,
                 capabilities=light.caps,
             )
             for light in self.lights.values()
@@ -74,7 +75,7 @@ class FakeProvider(DeviceProvider):
 
     def _light(self, device: DeviceRecord) -> FakeLight:
         light = self.lights[device.native_id]
-        if not light.online:
+        if not light.online or device.address != light.address:
             raise DeviceOfflineError(f"{device.name} is offline")
         return light
 

@@ -37,7 +37,8 @@ from typing import Literal, Protocol
 from pydantic import BaseModel, Field, field_validator
 
 from app.core.net import local_subnet_ips
-from app.domain.models import SetPower, utcnow
+from app.core.errors import AppError
+from app.domain.models import Availability, CommandOutcome, SetPower, utcnow
 from app.persistence.repositories import SettingsRepository
 from app.services.device_service import DeviceService
 from app.services.events import EventBus, EventType
@@ -218,6 +219,11 @@ class SystemScanner:
         return local_subnet_ips()
 
 
+# Lights that did not obey are tried again when they answer, for this long after leaving / arriving.
+RETRY_OFF_FOR = timedelta(hours=12)
+RETRY_ON_FOR = timedelta(minutes=5)
+
+
 class PresenceService:
     def __init__(
         self,
@@ -249,6 +255,9 @@ class PresenceService:
         self._assumed_home: dict[str, datetime] = {}  # after a restart: home until this moment
         self._learn_until: datetime | None = None
         self._saved: dict | None = None
+        self._unfinished: set[str] = set()  # lights that did not obey the last leave / arrive
+        self._unfinished_on = False
+        self._unfinished_until: datetime | None = None
         self._task: asyncio.Task[None] | None = None
 
     async def start(self) -> None:
@@ -437,18 +446,49 @@ class PresenceService:
         before = self._anyone_home
         self._anyone_home = home
         await self._save()
+        if before == home:
+            await self._retry_unfinished(now)
         if before is None or before == home:
             return  # first reading after start/change: learn only, do nothing
         log.info("presence changed", extra={"ctx": {"anyone_home": home}})
         self._bus.publish(EventType.AUTOMATIONS_CHANGED)
         s = self._settings
+        self._unfinished = set()
         if not home and s.on_leave == "all_off":
-            await self._devices.execute_on_group(SetPower(on=False), room_id=None, source=SOURCE)
+            await self._switch_all(False, now)
         elif home and s.on_arrive != "nothing" and (not s.arrive_only_dark or self._is_dark(now)):
             if s.on_arrive == "scene" and s.arrive_scene_id:
                 await self._scenes.activate(s.arrive_scene_id, source=SOURCE)
             elif s.on_arrive == "all_on":
-                await self._devices.execute_on_group(SetPower(on=True), room_id=None, source=SOURCE)
+                await self._switch_all(True, now)
+
+    async def _switch_all(self, on: bool, now: datetime) -> None:
+        batch = await self._devices.execute_on_group(SetPower(on=on), room_id=None, source=SOURCE)
+        self._unfinished = {r.device_id for r in batch.results if r.outcome is CommandOutcome.FAILED}
+        self._unfinished_on = on
+        self._unfinished_until = now + (RETRY_ON_FOR if on else RETRY_OFF_FOR)
+
+    async def _retry_unfinished(self, now: datetime) -> None:
+        """A light was unreachable when everyone left (or arrived): finish the job once it answers."""
+        if not self._unfinished:
+            return
+        if self._unfinished_until is None or now >= self._unfinished_until:
+            self._unfinished = set()
+            return
+        for device_id in list(self._unfinished):
+            try:
+                runtime = self._devices.get_view(device_id).runtime
+                if runtime.availability is not Availability.ONLINE:
+                    continue  # DeviceService keeps looking for it
+                if runtime.state.power is not self._unfinished_on:
+                    result = await self._devices.execute(
+                        device_id, SetPower(on=self._unfinished_on), source=SOURCE
+                    )
+                    if result.outcome is CommandOutcome.FAILED:
+                        continue
+            except AppError:
+                pass  # the light was removed meanwhile
+            self._unfinished.discard(device_id)
 
     def _is_dark(self, now: datetime) -> bool:
         loc = self._location()
