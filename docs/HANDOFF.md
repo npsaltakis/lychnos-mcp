@@ -1,5 +1,11 @@
 # HANDOFF
 
+## 2026-12-28: χριστουγεννιάτικο δέντρο στην οθόνη LED
+
+Μέχρι και την Πρωτοχρονιά η οθόνη της πλακέτας παίζει την εφαρμογή `~/ArduinoApps/christmas-tree` (όχι στο repo), ορισμένη ως default app. Στις 2/1/2027 00:00 το `matrix-logo.timer` (systemd user) ξαναβάζει το `arduino-logo`· αν η πλακέτα είναι κλειστή τότε, γίνεται στο επόμενο άνοιγμα. Χειροκίνητα: `systemctl --user start matrix-logo.service`.
+
+**«OK» / «X» για 3 δευτερόλεπτα μετά από κάθε αλλαγή** (μόνο στην πλακέτα, όχι στο repo): το `lychnos-matrix.service` (systemd user, `~/.local/share/lychnos-matrix/lychnos_matrix.py`) διαβάζει μόνο τον πίνακα `activity` και γράφει `result.txt` στους φακέλους των εφαρμογών `christmas-tree` και `arduino-logo`· το `python/main.py` τους καλεί το `show_result` του sketch (`result.h`, ίδιο και στις δύο). `confirmed`/`observed` = OK, `failed`/`mismatch` = X, `unconfirmed` και εγγραφές ατόμων = τίποτα. Αντίγραφο της παλιάς εφαρμογής: `~/arduino-logo-backup`.
+
 ## 2026-12-28: η καταγραφή γράφει πότε έφυγες πραγματικά
 
 Η ώρα στο σβήσιμο είναι 15-18 λεπτά μετά την αναχώρηση. Τώρα γράφεται και εγγραφή για το άτομο: «Έφυγε περίπου 11:31» (τελευταία φορά που απάντησε το κινητό) και «Επέστρεψε» (`_log_person` στο `presence_service.py`, εντολές `left <ώρα>` / `arrived`). Χωρίς ώρα αν έφυγε ενώ το Lychnos ξαναξεκινούσε.
