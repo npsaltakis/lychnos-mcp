@@ -3,7 +3,7 @@ import { locale, t, type MessageKey } from "./i18n";
 /** Short weekday name; Monday = 0, as in the backend. */
 export const dayShort = (d: number) => t(`day.${d}` as MessageKey);
 
-const hhmm = (d: Date) => d.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit", hour12: false });
+export const hhmm = (d: Date) => d.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit", hour12: false });
 
 /** "today 21:00", "tomorrow 07:00", "Mon 07:00" or a date for later. */
 export function formatUpcoming(iso: string | null): string {

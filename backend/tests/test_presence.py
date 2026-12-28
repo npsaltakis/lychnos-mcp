@@ -101,6 +101,41 @@ def test_since_tracks_arrival_and_leaving(client: TestClient) -> None:
     assert not person.home and person.since == t0 + timedelta(minutes=5)  # left after last sighting
 
 
+def _people_log(client: TestClient) -> list[tuple[str, str]]:
+    """Arrivals and departures in the change log, oldest first."""
+    rows = client.get("/api/activity?limit=50", headers=AUTH).json()
+    return [(e["device_name"], e["command"]) for e in reversed(rows) if e["command"].startswith(("left", "arrived"))]
+
+
+def test_log_says_when_someone_really_left(client: TestClient) -> None:
+    t0 = datetime(2026, 12, 28, 9, 30, tzinfo=timezone.utc)
+    _, scanner = _home_with_actions(client, t0)
+    service = client.app.state.presence_service
+    assert _people_log(client) == []  # the first reading is not an arrival
+    name = service.status(t0).people[0].name
+
+    scanner.present = False
+    client.portal.call(service.scan, t0 + timedelta(minutes=5))
+    assert _people_log(client) == []  # may only be asleep
+    client.portal.call(service.scan, t0 + timedelta(minutes=20))
+    left = (name, f"left {t0.isoformat()}")  # when the phone was last seen, not when the lights went off
+    assert _people_log(client) == [left]
+
+    scanner.present = True
+    client.portal.call(service.scan, t0 + timedelta(minutes=40))
+    client.portal.call(service.scan, t0 + timedelta(minutes=41))
+    assert _people_log(client) == [left, (name, "arrived")]
+
+
+def test_log_has_no_time_when_someone_left_during_a_restart(client: TestClient) -> None:
+    t0 = datetime(2026, 12, 28, 9, 30, tzinfo=timezone.utc)
+    _, scanner = _home_with_actions(client, t0)
+    scanner.present = False
+    service = _restarted(client, scanner, t0 + timedelta(minutes=5))
+    client.portal.call(service.scan, t0 + timedelta(minutes=60))
+    assert [command for _, command in _people_log(client)] == ["left"]
+
+
 def test_sleeping_phone_is_checked_again_before_lights_go_off(client: TestClient) -> None:
     ids = register_all(client)
     desk = ids["Desk Bar"]
@@ -153,7 +188,8 @@ def _restarted(client: TestClient, scanner: FakeScanner, now: datetime) -> Prese
     """A new service on the same database, as after a restart."""
     old = client.app.state.presence_service
     new = PresenceService(
-        old._repo, old._devices, old._scenes, old._bus, old._location, scanner, tick_s=3600, confirm_wait_s=0
+        old._repo, old._devices, old._scenes, old._bus, old._location, scanner, tick_s=3600, confirm_wait_s=0,
+        activity=old._activity,
     )
     new._settings = old._settings
     client.portal.call(new.restore, now)

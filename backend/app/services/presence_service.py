@@ -39,7 +39,7 @@ from pydantic import BaseModel, Field, field_validator
 from app.core.net import local_subnet_ips
 from app.core.errors import AppError
 from app.domain.models import Availability, CommandOutcome, SetPower, utcnow
-from app.persistence.repositories import SettingsRepository
+from app.persistence.repositories import ActivityRepository, SettingsRepository
 from app.services.device_service import DeviceService
 from app.services.events import EventBus, EventType
 from app.services.scene_service import SceneService
@@ -236,7 +236,9 @@ class PresenceService:
         *,
         tick_s: float = TICK_S,
         confirm_wait_s: float = CONFIRM_WAIT_S,
+        activity: ActivityRepository | None = None,
     ) -> None:
+        self._activity = activity
         self._confirm_wait_s = confirm_wait_s
         self._repo = settings_repo
         self._devices = devices
@@ -438,10 +440,12 @@ class PresenceService:
                 return
         for p in self._settings.people:
             here = self._is_home(p.mac, now)
-            if self._person_home.get(p.mac) != here:
+            if (was := self._person_home.get(p.mac)) != here:
                 self._person_home[p.mac] = here
                 # Leaving counts from the last moment the phone was seen
                 self._since[p.mac] = now if here else (self._last_seen.get(p.mac) or now)
+                if was is not None and self._anyone_home is not None:  # not on the first reading
+                    await self._log_person(p, here, now)
         home = any(self._is_home(p.mac, now) for p in self._settings.people)
         before = self._anyone_home
         self._anyone_home = home
@@ -461,6 +465,21 @@ class PresenceService:
                 await self._scenes.activate(s.arrive_scene_id, source=SOURCE)
             elif s.on_arrive == "all_on":
                 await self._switch_all(True, now)
+
+    async def _log_person(self, person: Person, home: bool, now: datetime) -> None:
+        """Note in the change log who arrived, or left and when their phone was last seen."""
+        if self._activity is None:
+            return
+        seen = self._last_seen.get(person.mac)  # unknown when it left while Lychnos was restarting
+        command = "arrived" if home else f"left {seen.isoformat()}" if seen else "left"
+        try:
+            await self._activity.add(
+                ts=now, source=SOURCE, device_id=None, device_name=person.name, command=command, outcome="observed"
+            )
+        except Exception:  # the lights matter more than the log
+            log.exception("activity log write failed")
+            return
+        self._bus.publish(EventType.ACTIVITY_ADDED)
 
     async def _switch_all(self, on: bool, now: datetime) -> None:
         batch = await self._devices.execute_on_group(SetPower(on=on), room_id=None, source=SOURCE)

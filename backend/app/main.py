@@ -139,7 +139,7 @@ def create_app(
         app.state.host_service = host_service
         presence_service = PresenceService(
             SettingsRepository(db), device_service, scene_service, bus, automation_service.get_location,
-            presence_scanner,
+            presence_scanner, activity=activity_repo,
         )
         app.state.presence_service = presence_service
         automation_service.anyone_home = presence_service.anyone_home

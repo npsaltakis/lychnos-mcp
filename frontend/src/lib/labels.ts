@@ -1,4 +1,5 @@
 import { t } from "./i18n";
+import { hhmm } from "./time";
 
 /** Human label for the "who changed it" field of the change log. */
 export function sourceLabel(source: string): string {
@@ -22,6 +23,9 @@ export function changeLabel(command: string): string {
   if (command === "OFF") return t("log.cmd.off");
   if (command === "offline") return t("log.offline");
   if (command === "online") return t("log.online");
+  if (command === "arrived") return t("log.arrived");
+  if (command === "left") return t("log.left");
+  if (command.startsWith("left ")) return t("log.leftAt", { time: hhmm(new Date(command.slice(5))) });
   if (command === "effect stop") return t("fx.stopped");
   if (command.startsWith("segments ")) return t("grad.logged");
   if (command.startsWith("music ")) return t("music.logged");
