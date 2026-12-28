@@ -21,7 +21,7 @@ import logging
 import threading
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta, tzinfo
 from typing import Any, Coroutine, Literal
 
 from pydantic import BaseModel, Field
@@ -135,6 +135,66 @@ def identify(name: str, mfr: dict[int, bytes], svc: dict[str, bytes]) -> tuple[S
         if reading is not None:
             return model, reading
     return None
+
+
+# --------------------------------------------------------------------------- daily report
+
+MORNING_FROM_H = 4  # a weighing just after midnight belongs to the evening before, not to this morning
+
+
+class DayWeight(BaseModel):
+    """A day with its weighings. The first of the morning is the one that days and weeks are compared by."""
+
+    day: date
+    weighing: Weighing
+    change: float | None = None  # since the previous day with a weighing
+    others: list[Weighing] = Field(default_factory=list)  # the rest of the same day, by time
+
+
+class WeekWeight(BaseModel):
+    start: date  # Monday
+    kg: float  # average of the days
+    days: int
+    change: float | None = None  # since the previous week with weighings
+
+
+class WeightReport(BaseModel):
+    days: list[DayWeight]  # newest first
+    weeks: list[WeekWeight]  # newest first
+
+
+def daily(weighings: list[Weighing], tz: tzinfo | None = None) -> list[DayWeight]:
+    """The weighings by local day, oldest first. `tz` None = the computer's own time zone."""
+    by_day: dict[date, list[Weighing]] = {}
+    for w in sorted(weighings, key=lambda w: w.ts):
+        by_day.setdefault(w.ts.astimezone(tz).date(), []).append(w)
+    result: list[DayWeight] = []
+    for day, rows in by_day.items():
+        chosen = next((w for w in rows if w.ts.astimezone(tz).hour >= MORNING_FROM_H), rows[0])
+        change = round(chosen.kg - result[-1].weighing.kg, 2) if result else None
+        result.append(DayWeight(day=day, weighing=chosen, change=change, others=[w for w in rows if w is not chosen]))
+    return result
+
+
+def weekly(days: list[DayWeight]) -> list[WeekWeight]:
+    """Average per week (Monday to Sunday), oldest first."""
+    by_week: dict[date, list[float]] = {}
+    for d in days:
+        by_week.setdefault(d.day - timedelta(days=d.day.weekday()), []).append(d.weighing.kg)
+    result: list[WeekWeight] = []
+    for start, kgs in by_week.items():
+        kg = round(sum(kgs) / len(kgs), 2)
+        change = round(kg - result[-1].kg, 2) if result else None
+        result.append(WeekWeight(start=start, kg=kg, days=len(kgs), change=change))
+    return result
+
+
+def report(weighings: list[Weighing], days: int, today: date, tz: tzinfo | None = None) -> WeightReport:
+    """The last `days` days. Older weighings only serve as the starting point of the first change."""
+    first = today - timedelta(days=days - 1)
+    all_days = daily(weighings, tz)
+    shown = [d for d in all_days if first <= d.day <= today]
+    return WeightReport(days=shown[::-1], weeks=weekly(shown)[::-1])
 
 
 # --------------------------------------------------------------------------- models
@@ -399,6 +459,11 @@ class ScaleService:
 
     async def weighings(self, days: int) -> list[Weighing]:
         return await self._repo.since(utcnow() - timedelta(days=days))
+
+    async def report(self, days: int) -> WeightReport:
+        now = utcnow()
+        rows = await self._repo.since(now - timedelta(days=days * 2 + 1))
+        return report(rows, days, now.astimezone().date())
 
     async def delete(self, weighing_id: int) -> bool:
         deleted = await self._repo.delete(weighing_id)

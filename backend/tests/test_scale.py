@@ -1,12 +1,13 @@
 """Bluetooth bathroom scales: packet decoding, discovery, adding, storage, API."""
 
 import asyncio
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
 
+from app.domain.models import Weighing
 from app.services.events import Event, EventType
-from app.services.scale_service import XIAOMI_V2_UUID, ScaleService, parse_eufy, parse_xiaomi_v1, parse_xiaomi_v2
+from app.services.scale_service import XIAOMI_V2_UUID, ScaleService, parse_eufy, parse_xiaomi_v1, parse_xiaomi_v2, report
 from tests.conftest import AUTH
 
 ADDR = "BC:0F:B7:02:08:74"
@@ -158,3 +159,43 @@ def test_scale_in_room(client: TestClient) -> None:
     assert s["scales"][0]["room_id"] == room["id"]  # renaming keeps the room
     s = client.patch(f"/api/scale/scales/{ADDR}", json={"room_id": None}, headers=AUTH).json()
     assert s["scales"][0]["room_id"] is None
+
+
+ATHENS_WINTER = timezone(timedelta(hours=2))
+
+
+def _w(id_: int, day: int, hour: int, kg: float, month: int = 12) -> Weighing:
+    return Weighing(id=id_, ts=datetime(2026, month, day, hour, 30, tzinfo=ATHENS_WINTER).astimezone(timezone.utc), kg=kg)
+
+
+def test_report_compares_by_the_first_weighing_of_the_morning() -> None:
+    rows = [
+        _w(1, 26, 8, 110.0),
+        _w(2, 27, 0, 111.0),  # after midnight: not this morning's
+        _w(3, 27, 7, 109.6),
+        _w(4, 27, 21, 111.2),
+        _w(5, 28, 20, 109.5),  # the only one of its day counts, even in the evening
+    ]
+    result = report(rows, 30, date(2026, 12, 28), ATHENS_WINTER)
+    assert [(d.day.day, d.weighing.id, d.change, [w.id for w in d.others]) for d in result.days] == [
+        (28, 5, -0.1, []), (27, 3, -0.4, [2, 4]), (26, 1, None, []),
+    ]
+    # 26 and 27 December 2026 are Saturday and Sunday, the 28th is Monday
+    assert [(w.start.day, w.kg, w.days, w.change) for w in result.weeks] == [(28, 109.5, 1, -0.3), (21, 109.8, 2, None)]
+
+
+def test_report_covers_only_the_last_days() -> None:
+    rows = [_w(1, 28, 8, 112.0, month=11), _w(2, 29, 8, 111.0, month=11), _w(3, 28, 8, 109.0)]
+    result = report(rows, 30, date(2026, 12, 28), ATHENS_WINTER)
+    assert [d.weighing.id for d in result.days] == [3, 2]
+    assert result.days[-1].change == -1.0  # against the weighing just outside the period
+
+
+def test_report_api(client: TestClient) -> None:
+    assert client.get("/api/scale/report", headers=AUTH).json() == {"days": [], "weeks": []}
+    _discover_with(client, [(ADDR, NAME, {48223: MEASURING}, {})])
+    client.post("/api/scale/scales", json={"address": ADDR}, headers=AUTH)
+    _feed(client, ADDR, NAME, FINAL)
+    body = client.get("/api/scale/report", headers=AUTH).json()
+    assert [d["weighing"]["kg"] for d in body["days"]] == [110.6] and len(body["weeks"]) == 1
+    assert client.get("/api/scale/report").status_code == 401

@@ -26,7 +26,7 @@ from app.api.deps import (
 from app.domain.automations import Automation, AutomationInput, Location
 from app.services.backup_service import BackupFile
 from app.services.usage_service import UsageReport
-from app.services.scale_service import AddScale, ScaleCandidate, ScaleStatus, ScaleUpdate
+from app.services.scale_service import AddScale, ScaleCandidate, ScaleStatus, ScaleUpdate, WeightReport
 from app.services.weather_service import WeatherReport
 from app.services.effect_service import EffectRequest, RunningEffect
 from app.services.host_service import HostStatus
@@ -445,6 +445,12 @@ async def remove_scale(address: str, request: Request) -> ScaleStatus:
 @api.get("/scale/weighings", tags=["scale"])
 async def weighings(request: Request, days: int = Query(90, ge=1, le=3650)) -> list[Weighing]:
     return await request.app.state.scale_service.weighings(days)
+
+
+@api.get("/scale/report", tags=["scale"])
+async def weight_report(request: Request, days: int = Query(30, ge=7, le=366)) -> WeightReport:
+    """The weighings by day, compared by the first of each morning, and weekly averages."""
+    return await request.app.state.scale_service.report(days)
 
 
 @api.delete("/scale/weighings/{weighing_id}", tags=["scale"], status_code=status.HTTP_204_NO_CONTENT)

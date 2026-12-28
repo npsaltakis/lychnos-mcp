@@ -113,7 +113,8 @@ The name is also an acronym of what the project is:
 - **Bathroom scale** (Bluetooth, local, no cloud): the weight is read from the scale's own Bluetooth broadcasts
   as you stand on it, so nothing is paired and the vendor app keeps working. The home page shows the latest
   weight, the change over 7 and 30 days and a chart (30 / 90 / 365 days); wrong weighings (a guest) can be
-  deleted. Scales are found with the same *Search the network* (stand on the scale while it searches), appear
+  deleted. The *Weight* page lists the last 30 days with every weighing, compared from day to day by the first one
+  of the morning, and the average of each week. Scales are found with the same *Search the network* (stand on the scale while it searches), appear
   under **Devices → Scales** and can be renamed and put in a room. Optional notification on every weighing with
   the change since the last one, and Claude can answer "how much did I weigh this month?". Supported: **Eufy
   Smart Scale C20** (T9130, verified on hardware) and **Xiaomi Mi Smart Scale / Mi Body Composition Scale 2**

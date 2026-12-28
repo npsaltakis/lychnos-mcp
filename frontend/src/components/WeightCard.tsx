@@ -1,5 +1,6 @@
 import { Scale, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import type { ScaleStatus, Weighing } from "../api/types";
 import { locale, useT } from "../lib/i18n";
@@ -19,7 +20,7 @@ const fmtDate = (iso: string) => new Date(iso).toLocaleDateString(locale(), { da
 
 /** Change since the last weighing at least `days` ago; null when there is none, or only one so much
  * older that the label ("in 7 days") would be wrong. */
-function changeSince(rows: Weighing[], days: number): number | null {
+export function changeSince(rows: Weighing[], days: number): number | null {
   if (rows.length < 2) return null;
   const last = rows[rows.length - 1];
   const cutoff = new Date(last.ts).getTime() - days * 86_400_000;
@@ -43,7 +44,7 @@ function Delta({ value, label }: { value: number | null; label: string }) {
 }
 
 /** Weight over time: one series, so no legend; hover shows the exact weighing. */
-function WeightChart({ rows }: { rows: Weighing[] }) {
+export function WeightChart({ rows }: { rows: Weighing[] }) {
   const tr = useT();
   const [hover, setHover] = useState<number | null>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -185,7 +186,10 @@ export function WeightCard() {
       ) : (
         <p className="mt-3 text-sm text-muted">{tr("scale.needMore")}</p>
       )}
-      <details className="mt-3 text-sm">
+      <Link to="/weight" className="mt-3 inline-flex min-h-10 items-center text-sm text-accent hover:underline">
+        {tr("weight.open")}
+      </Link>
+      <details className="mt-1 text-sm">
         <summary className="cursor-pointer text-muted">{tr("scale.recent")}</summary>
         <ul className="mt-2 divide-y divide-line">
           {[...rows]

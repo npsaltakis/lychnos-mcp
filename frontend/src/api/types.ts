@@ -230,6 +230,12 @@ export interface Weighing {
   kg: number;
 }
 
+/** Newest first. `weighing` is the first of the morning, which days are compared by; `others` the rest of the day. */
+export interface WeightReport {
+  days: { day: string; weighing: Weighing; change: number | null; others: Weighing[] }[];
+  weeks: { start: string; kg: number; days: number; change: number | null }[];
+}
+
 export interface ScaleView {
   address: string;
   name: string;

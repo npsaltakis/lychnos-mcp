@@ -12,6 +12,7 @@ import { History } from "./pages/History";
 import { Login } from "./pages/Login";
 import { Scenes } from "./pages/Scenes";
 import { Settings } from "./pages/Settings";
+import { Weight } from "./pages/Weight";
 import { useAuth } from "./store/auth";
 
 function SignedInApp() {
@@ -26,6 +27,7 @@ function SignedInApp() {
           <Route path="log" element={<History />} />
           <Route path="history" element={<History />} />
           <Route path="devices" element={<Devices />} />
+          <Route path="weight" element={<Weight />} />
           <Route path="settings" element={<Settings />} />
           <Route path="*" element={<Dashboard />} />
         </Route>

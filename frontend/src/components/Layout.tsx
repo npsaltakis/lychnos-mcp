@@ -1,4 +1,5 @@
-import { CalendarClock, Cpu, House, LogOut, ScrollText, Settings, Sparkles } from "lucide-react";
+import { CalendarClock, Cpu, House, LogOut, Scale, ScrollText, Settings, Sparkles } from "lucide-react";
+import { useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import { api } from "../api/client";
 import { useT, type MessageKey } from "../lib/i18n";
@@ -12,6 +13,7 @@ const NAV: { to: string; label: MessageKey; short?: MessageKey; icon: typeof Hou
   { to: "/scenes", label: "nav.scenes", icon: Sparkles, mobile: true },
   { to: "/automations", label: "nav.automations", short: "nav.automationsShort", icon: CalendarClock, mobile: true },
   { to: "/devices", label: "nav.devices", icon: Cpu, mobile: false },
+  { to: "/weight", label: "nav.weight", icon: Scale, mobile: false }, // on a phone: from the card on the home page
   { to: "/log", label: "nav.log", icon: ScrollText, mobile: true },
   { to: "/settings", label: "nav.settings", icon: Settings, mobile: true },
 ];
@@ -61,6 +63,11 @@ function LogoutButton({ compact }: { compact?: boolean }) {
 
 export function Layout() {
   const t = useT();
+  const weightVersion = useDevices((s) => s.weightVersion);
+  const [hasScale, setHasScale] = useState(false);
+  useEffect(() => {
+    api.scale().then((s) => setHasScale(s.scales.length > 0)).catch(() => {});
+  }, [weightVersion]);
   return (
     <div className="min-h-screen md:flex">
       <a
@@ -76,7 +83,7 @@ export function Layout() {
           <span className="font-semibold">Lychnos</span>
         </div>
         <nav className="flex flex-col gap-1">
-          {NAV.map(({ to, label, icon: Icon }) => (
+          {NAV.filter((n) => n.to !== "/weight" || hasScale).map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
               to={to}
