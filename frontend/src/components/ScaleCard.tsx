@@ -7,7 +7,7 @@ import { t, useT } from "../lib/i18n";
 import { formatAgo } from "../lib/time";
 import { notify } from "../store/toasts";
 import { Button, Card } from "./ui";
-import { fmtKg } from "./WeightCard";
+import { fmtKg } from "./WeightChart";
 
 const input = "min-h-10 w-full rounded-xl border border-line bg-panel-2 px-3 text-sm focus:border-accent focus:outline-none";
 

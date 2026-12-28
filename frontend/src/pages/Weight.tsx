@@ -2,8 +2,8 @@ import { Loader2, Scale, Trash2 } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { api } from "../api/client";
 import type { Weighing, WeightReport } from "../api/types";
-import { Button, Card, Empty, PageHeader } from "../components/ui";
-import { WeightChart, changeSince, fmtKg } from "../components/WeightCard";
+import { Button, Card, Empty, PageHeader, cx } from "../components/ui";
+import { WeightChart, changeSince, fmtKg } from "../components/WeightChart";
 import { reportError } from "../lib/commands";
 import { locale, useT } from "../lib/i18n";
 import { hhmm } from "../lib/time";
@@ -16,6 +16,9 @@ const localDay = (iso: string) => {
 };
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
 const short = (d: Date) => d.toLocaleDateString(locale(), { day: "numeric", month: "short" });
+
+/** The weighing that counts for each day, oldest first. */
+const mornings = (report: WeightReport) => report.days.map((d) => d.weighing).reverse();
 
 function signed(value: number | null): string {
   if (value === null) return "—";
@@ -52,18 +55,32 @@ function DeleteCell({ weighing }: { weighing: Weighing }) {
   );
 }
 
+const RANGES = [30, 90, 365] as const;
 const th = "pb-2 text-left text-xs font-normal text-muted";
 
 export function Weight() {
   const tr = useT();
   const version = useDevices((s) => s.weightVersion);
   const [report, setReport] = useState<WeightReport | null>(null);
+  const [range, setRange] = useState<(typeof RANGES)[number]>(30);
+  const [longer, setLonger] = useState<{ range: number; rows: Weighing[] } | null>(null);
 
   useEffect(() => {
-    api.weightReport().then(setReport).catch((err) => reportError(null, err));
+    api.weightReport(30).then(setReport).catch((err) => reportError(null, err));
   }, [version]);
+  useEffect(() => {
+    if (range === 30) return;
+    let current = true;
+    api
+      .weightReport(range)
+      .then((r) => current && setLonger({ range, rows: mornings(r) }))
+      .catch((err) => reportError(null, err));
+    return () => {
+      current = false;
+    };
+  }, [range, version]);
 
-  const rows = useMemo(() => (report ? report.days.map((d) => d.weighing).reverse() : []), [report]);
+  const rows = useMemo(() => (report ? mornings(report) : []), [report]);
   const header = <PageHeader title={tr("nav.weight")} subtitle={tr("weight.subtitle")} />;
 
   if (!report) {
@@ -86,6 +103,7 @@ export function Weight() {
   }
 
   const latest = report.days[0];
+  const charted = range !== 30 && longer?.range === range ? longer.rows : rows;
   const now = new Date();
   const isToday = sameDay(localDay(latest.day), now);
   const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
@@ -111,7 +129,23 @@ export function Weight() {
             </dl>
           </div>
           <div className="mt-5">
-            {rows.length >= 2 ? <WeightChart rows={rows} /> : <p className="text-sm text-muted">{tr("scale.needMore")}</p>}
+            {charted.length >= 2 ? <WeightChart rows={charted} /> : <p className="text-sm text-muted">{tr("scale.needMore")}</p>}
+            <div className="mt-3 flex gap-1 sm:max-w-sm" role="group" aria-label={tr("use.range")}>
+              {RANGES.map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  aria-pressed={range === r}
+                  onClick={() => setRange(r)}
+                  className={cx(
+                    "min-h-10 flex-1 rounded-lg border px-1 text-xs whitespace-nowrap pointer-coarse:min-h-11",
+                    range === r ? "border-accent bg-accent/15 text-accent" : "border-line text-muted hover:text-gray-200",
+                  )}
+                >
+                  {tr("use.days", { n: r })}
+                </button>
+              ))}
+            </div>
           </div>
         </Card>
 

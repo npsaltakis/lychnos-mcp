@@ -1,15 +1,7 @@
-import { Scale, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
-import { api } from "../api/client";
-import type { ScaleStatus, Weighing } from "../api/types";
+import type { Weighing } from "../api/types";
 import { locale, useT } from "../lib/i18n";
-import { reportError } from "../lib/commands";
-import { formatAgo } from "../lib/time";
-import { useDevices } from "../store/devices";
-import { Button, Card, cx } from "./ui";
 
-const RANGES = [30, 90, 365] as const;
 const H = 130;
 const PAD = { top: 10, right: 8, bottom: 20, left: 36 };
 
@@ -27,20 +19,6 @@ export function changeSince(rows: Weighing[], days: number): number | null {
   const oldest = cutoff - days * 86_400_000;
   const base = [...rows].reverse().find((r) => new Date(r.ts).getTime() <= cutoff);
   return base && new Date(base.ts).getTime() >= oldest ? last.kg - base.kg : null;
-}
-
-function Delta({ value, label }: { value: number | null; label: string }) {
-  if (value === null) return null;
-  const sign = value > 0.05 ? "+" : value < -0.05 ? "−" : "±";
-  return (
-    <div>
-      <dt className="text-muted">{label}</dt>
-      <dd className="tabular-nums">
-        {sign}
-        {fmtKg(Math.abs(value))} kg
-      </dd>
-    </div>
-  );
 }
 
 /** Weight over time: one series, so no legend; hover shows the exact weighing. */
@@ -125,98 +103,5 @@ export function WeightChart({ rows }: { rows: Weighing[] }) {
         </div>
       )}
     </div>
-  );
-}
-
-export function WeightCard() {
-  const tr = useT();
-  const version = useDevices((s) => s.weightVersion);
-  const [status, setStatus] = useState<ScaleStatus | null>(null);
-  const [rows, setRows] = useState<Weighing[]>([]);
-  const [days, setDays] = useState<(typeof RANGES)[number]>(90);
-
-  useEffect(() => {
-    api.scale().then(setStatus).catch(() => setStatus(null));
-  }, [version]);
-  useEffect(() => {
-    api.weighings(days).then(setRows).catch(() => setRows([]));
-  }, [days, version]);
-
-  if (!status?.scales.length || !status.latest) return null;
-  const latest = status.latest;
-
-  return (
-    <Card className="sm:p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <Scale className="size-8 text-accent" aria-hidden />
-          <div>
-            <h2 className="text-sm text-muted">{tr("scale.title")}</h2>
-            <p className="text-3xl font-semibold tabular-nums leading-tight">
-              {fmtKg(latest.kg)} <span className="text-base font-normal text-muted">kg</span>
-            </p>
-            <p className="text-xs text-muted">{formatAgo(latest.ts)}</p>
-          </div>
-        </div>
-        <dl className="flex gap-4 text-xs">
-          <Delta value={changeSince(rows, 7)} label={tr("scale.week")} />
-          <Delta value={changeSince(rows, 30)} label={tr("scale.month")} />
-        </dl>
-        <div className="order-last flex w-full gap-1" role="group" aria-label={tr("use.range")}>
-          {RANGES.map((r) => (
-            <button
-              key={r}
-              type="button"
-              aria-pressed={days === r}
-              onClick={() => setDays(r)}
-              className={cx(
-                "min-h-8 flex-1 rounded-lg border px-1 text-xs whitespace-nowrap pointer-coarse:min-h-11",
-                days === r ? "border-accent bg-accent/15 text-accent" : "border-line text-muted hover:text-gray-200",
-              )}
-            >
-              {tr("use.days", { n: r })}
-            </button>
-          ))}
-        </div>
-      </div>
-      {rows.length >= 2 ? (
-        <div className="mt-3">
-          <WeightChart rows={rows} />
-        </div>
-      ) : (
-        <p className="mt-3 text-sm text-muted">{tr("scale.needMore")}</p>
-      )}
-      <Link to="/weight" className="mt-3 inline-flex min-h-10 items-center text-sm text-accent hover:underline">
-        {tr("weight.open")}
-      </Link>
-      <details className="mt-1 text-sm">
-        <summary className="cursor-pointer text-muted">{tr("scale.recent")}</summary>
-        <ul className="mt-2 divide-y divide-line">
-          {[...rows]
-            .reverse()
-            .slice(0, 10)
-            .map((w) => (
-              <li key={w.id} className="flex items-center justify-between gap-3 py-1">
-                <span className="tabular-nums">
-                  <span className="font-medium">{fmtKg(w.kg)} kg</span>
-                  <span className="text-muted">
-                    {" · "}
-                    {new Date(w.ts).toLocaleString(locale(), { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
-                  </span>
-                </span>
-                <Button
-                  variant="ghost"
-                  className="size-10 p-0"
-                  aria-label={tr("common.delete")}
-                  onClick={() => api.deleteWeighing(w.id).catch((err) => reportError(null, err))}
-                >
-                  <Trash2 className="size-4" aria-hidden />
-                </Button>
-              </li>
-            ))}
-        </ul>
-        <p className="mt-1 text-xs text-muted">{tr("scale.deleteHint")}</p>
-      </details>
-    </Card>
   );
 }

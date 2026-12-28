@@ -142,7 +142,7 @@ export const api = {
     request<ScaleStatus>("PATCH", `/scale/scales/${encodeURIComponent(address)}`, patch),
   removeScale: (address: string) => request<ScaleStatus>("DELETE", `/scale/scales/${encodeURIComponent(address)}`),
   weighings: (days: number) => request<Weighing[]>("GET", `/scale/weighings?days=${days}`),
-  weightReport: () => request<WeightReport>("GET", "/scale/report?days=30"),
+  weightReport: (days: number) => request<WeightReport>("GET", `/scale/report?days=${days}`),
   deleteWeighing: (id: number) => request<void>("DELETE", `/scale/weighings/${id}`),
   usage: (days: number) => request<UsageReport>("GET", `/stats/usage?days=${days}`),
   backups: () => request<{ folder: string; backups: BackupFile[] }>("GET", "/system/backups"),

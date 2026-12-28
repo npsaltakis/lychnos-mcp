@@ -78,7 +78,7 @@ The name is also an acronym of what the project is:
 
 - **Dashboard** (React + Tailwind, dark, mobile-friendly): the lights come first, in compact cards with on/off and
   brightness; colour picker, colour temperature, presets and effects open on demand. *All lights* controls and
-  scenes at the top; weather, upcoming automations, board health and weight at the side (below the lights on a
+  scenes at the top; weather, upcoming automations and board health at the side (below the lights on a
   phone); device discovery and registration; live updates over WebSocket; toast notifications.
 - **Installable on a phone** (PWA): add it to the home screen and it opens like an app. See
   [Install it on your phone](#install-it-on-your-phone).
@@ -111,10 +111,10 @@ The name is also an acronym of what the project is:
 - **Light effects**: rainbow, breathe and candle, run by Lychnos itself so they work on any colour light. An
   effect stops when you stop it or give that light any other command.
 - **Bathroom scale** (Bluetooth, local, no cloud): the weight is read from the scale's own Bluetooth broadcasts
-  as you stand on it, so nothing is paired and the vendor app keeps working. The home page shows the latest
-  weight, the change over 7 and 30 days and a chart (30 / 90 / 365 days); wrong weighings (a guest) can be
-  deleted. The *Weight* page lists the last 30 days with every weighing, compared from day to day by the first one
-  of the morning, and the average of each week. Scales are found with the same *Search the network* (stand on the scale while it searches), appear
+  as you stand on it, so nothing is paired and the vendor app keeps working. The *Weight* page
+  (in the menu once a scale is added) shows today's weight, a chart (30 / 90 / 365 days),
+  the average of each week and the last 30 days with every weighing, compared from day to day by the first one of
+  the morning. Wrong weighings (a guest) can be deleted. Scales are found with the same *Search the network* (stand on the scale while it searches), appear
   under **Devices → Scales** and can be renamed and put in a room. Optional notification on every weighing with
   the change since the last one, and Claude can answer "how much did I weigh this month?". Supported: **Eufy
   Smart Scale C20** (T9130, verified on hardware) and **Xiaomi Mi Smart Scale / Mi Body Composition Scale 2**
@@ -236,7 +236,7 @@ All of these are optional and off until you turn them on.
   It asks for the key without showing it, checks it, stores it in the OS keyring and lists the music styles each
   light offers. No restart is needed. `--remove` deletes it.
 - **Bathroom scale**: *Devices → Search the network* and **stand on the scale** while it searches (scales only
-  broadcast while someone is on them), then press *Add*. The first weighing after that appears on the home page.
+  broadcast while someone is on them), then press *Add*. The first weighing after that appears on the *Weight* page.
   Turn on *A new weighing* in Settings → Notifications for a message after each weighing.
 - **Backups**: automatic every day in `<data folder>/backups` (last 14 kept); *Back up now* in Settings. To
   restore, stop the backend and copy a backup over `smarthome.db`.

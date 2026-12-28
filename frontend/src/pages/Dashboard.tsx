@@ -7,7 +7,6 @@ import { AllLights, summarizeBatch } from "../components/AllLights";
 import { HostCard } from "../components/HostCard";
 import { RoomSection } from "../components/RoomSection";
 import { WeatherCard } from "../components/WeatherCard";
-import { WeightCard } from "../components/WeightCard";
 import { Button, Card, Empty, PageHeader } from "../components/ui";
 import { useActivity, useAutomations, useRooms, useScenes } from "../hooks/useData";
 import { reportError } from "../lib/commands";
@@ -104,7 +103,7 @@ export function Dashboard() {
         </div>
 
         <aside aria-label={t("home.info")} className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2 xl:row-span-2 xl:grid-cols-1">
-          {/* One stack, stretched to the same height, so there is no hole beside the weight chart */}
+          {/* One stack, stretched to the same height, so there is no hole beside the board card */}
           <div className="grid grid-cols-1 gap-3 empty:hidden">
             <WeatherCard />
             {upcoming.length > 0 && (
@@ -128,9 +127,8 @@ export function Dashboard() {
                 </ul>
               </Card>
             )}
-            <HostCard />
           </div>
-          <WeightCard />
+          <HostCard />
         </aside>
 
         {/* Fills the space under the lights on wide screens, last on small ones */}

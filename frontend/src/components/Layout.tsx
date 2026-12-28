@@ -13,7 +13,7 @@ const NAV: { to: string; label: MessageKey; short?: MessageKey; icon: typeof Hou
   { to: "/scenes", label: "nav.scenes", icon: Sparkles, mobile: true },
   { to: "/automations", label: "nav.automations", short: "nav.automationsShort", icon: CalendarClock, mobile: true },
   { to: "/devices", label: "nav.devices", icon: Cpu, mobile: false },
-  { to: "/weight", label: "nav.weight", icon: Scale, mobile: false }, // on a phone: from the card on the home page
+  { to: "/weight", label: "nav.weight", icon: Scale, mobile: true },
   { to: "/log", label: "nav.log", icon: ScrollText, mobile: true },
   { to: "/settings", label: "nav.settings", icon: Settings, mobile: true },
 ];
@@ -68,6 +68,7 @@ export function Layout() {
   useEffect(() => {
     api.scale().then((s) => setHasScale(s.scales.length > 0)).catch(() => {});
   }, [weightVersion]);
+  const nav = NAV.filter((n) => n.to !== "/weight" || hasScale);
   return (
     <div className="min-h-screen md:flex">
       <a
@@ -83,7 +84,7 @@ export function Layout() {
           <span className="font-semibold">Lychnos</span>
         </div>
         <nav className="flex flex-col gap-1">
-          {NAV.filter((n) => n.to !== "/weight" || hasScale).map(({ to, label, icon: Icon }) => (
+          {nav.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
               to={to}
@@ -130,15 +131,21 @@ export function Layout() {
       </div>
 
       {/* Bottom navigation (mobile) */}
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-panel/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
-        {NAV.filter((n) => n.mobile).map(({ to, label, short, icon: Icon }) => (
+      <nav
+        className={cx(
+          "fixed inset-x-0 bottom-0 z-40 grid border-t border-line bg-panel/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden",
+          hasScale ? "grid-cols-6" : "grid-cols-5",
+        )}
+      >
+        {nav.filter((n) => n.mobile).map(({ to, label, short, icon: Icon }) => (
           <NavLink
             key={to}
             to={to}
             end={to === "/"}
             className={({ isActive }) =>
               cx(
-                "flex min-h-16 flex-col items-center justify-center gap-1 px-0.5 text-xs leading-tight transition-colors",
+                "flex min-h-16 flex-col items-center justify-center gap-1 leading-tight transition-colors",
+                hasScale ? "text-[11px] tracking-tight" : "px-0.5 text-xs",
                 isActive ? "font-medium text-accent" : "text-muted",
               )
             }
