@@ -344,8 +344,11 @@ class WeighingRepository:
         ) as cursor:
             return [self._row(r) for r in await cursor.fetchall()]
 
-    async def latest(self) -> Weighing | None:
-        async with self._db.conn.execute("SELECT id, ts, kg FROM weighings ORDER BY ts DESC LIMIT 1") as cursor:
+    async def latest(self, scale: str | None = None) -> Weighing | None:
+        """The newest weighing, of any scale or of one (by address)."""
+        async with self._db.conn.execute(
+            "SELECT id, ts, kg FROM weighings WHERE ? IS NULL OR scale = ? ORDER BY ts DESC LIMIT 1", (scale, scale)
+        ) as cursor:
             row = await cursor.fetchone()
         return self._row(row) if row else None
 

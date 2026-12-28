@@ -294,6 +294,7 @@ class ScaleService:
         self._error: str | None = None
         self._seen: dict[str, _Seen] = {}
         self._latest: Weighing | None = None
+        self._stored: dict[str, Weighing] = {}  # last saved weighing of each scale, for after a restart
         self._last_final_at: dict[str, datetime] = {}
         self._discovering = 0
         self.room_exists: Callable[[str], Awaitable[bool]] | None = None
@@ -305,8 +306,15 @@ class ScaleService:
             if raw.get("address"):  # first version: one scale, {"enabled", "address", "name"}
                 raw = {"scales": [{"address": raw["address"], "name": raw.get("name") or "Ζυγαριά", "model": "eufy_c20"}]}
             self._settings = ScaleSettings.model_validate({"scales": raw.get("scales", [])})
-        self._latest = await self._repo.latest()
+        await self._load_latest()
         self._apply()
+
+    async def _load_latest(self) -> None:
+        self._latest = await self._repo.latest()
+        self._stored = {}
+        for s in self._settings.scales:
+            if (weighing := await self._repo.latest(s.address)) is not None:
+                self._stored[s.address] = weighing
 
     async def stop(self) -> None:
         await self._stop_scan()
@@ -317,10 +325,14 @@ class ScaleService:
         views = []
         for s in self._settings.scales:
             seen = self._seen.get(s.address)
+            stored = self._stored.get(s.address)
+            at, kg = (seen.at, seen.kg) if seen else (None, None)
+            if kg is None and stored is not None:
+                at, kg = stored.ts, stored.kg
             model = MODELS.get(s.model)
             views.append(ScaleView(
                 **s.model_dump(), model_label=model.label if model else s.model,
-                last_seen=seen.at if seen else None, last_kg=seen.kg if seen else None,
+                last_seen=at, last_kg=kg,
             ))
         return ScaleStatus(scales=views, bluetooth=self._bluetooth, error=self._error, latest=self._latest)
 
@@ -391,7 +403,7 @@ class ScaleService:
     async def delete(self, weighing_id: int) -> bool:
         deleted = await self._repo.delete(weighing_id)
         if deleted:
-            self._latest = await self._repo.latest()
+            await self._load_latest()
             self._bus.publish(EventType.WEIGHT_RECORDED, {"deleted": weighing_id})
         return deleted
 

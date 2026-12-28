@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi.testclient import TestClient
 
 from app.services.events import Event, EventType
-from app.services.scale_service import XIAOMI_V2_UUID, parse_eufy, parse_xiaomi_v1, parse_xiaomi_v2
+from app.services.scale_service import XIAOMI_V2_UUID, ScaleService, parse_eufy, parse_xiaomi_v1, parse_xiaomi_v2
 from tests.conftest import AUTH
 
 ADDR = "BC:0F:B7:02:08:74"
@@ -93,6 +93,26 @@ def test_discover_add_weigh_rename_remove(client: TestClient) -> None:
 
     assert client.delete(f"/api/scale/scales/{ADDR}", headers=AUTH).json()["scales"] == []
     assert client.post("/api/scale/scales", json={"address": "11:22:33:44:55:66"}, headers=AUTH).status_code == 404
+
+
+def test_card_shows_the_last_weighing_after_a_restart(client: TestClient) -> None:
+    _discover_with(client, [(ADDR, NAME, {48223: MEASURING}, {})])
+    client.post("/api/scale/scales", json={"address": ADDR}, headers=AUTH)
+    weighed_at = datetime.now(timezone.utc) - timedelta(hours=8)
+    _feed(client, ADDR, NAME, FINAL, weighed_at)
+    old = client.app.state.scale_service
+    fresh = ScaleService(old._settings_repo, old._repo, old._bus, scan=old._scan)
+
+    async def restart() -> None:
+        await fresh.start()
+        await fresh.stop()
+
+    client.portal.call(restart)
+    card = fresh.status().scales[0]
+    assert (card.last_kg, card.last_seen) == (110.6, weighed_at)
+
+    client.portal.call(fresh.delete, fresh.status().latest.id)
+    assert fresh.status().scales[0].last_seen is None
 
 
 def test_xiaomi_discovered_by_service_data(client: TestClient) -> None:
