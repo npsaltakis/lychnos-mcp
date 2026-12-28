@@ -409,6 +409,9 @@ A small Linux board can run Lychnos day and night, with the PC switched off. Ver
 
 The daily backups stay on the board, so copy `<data folder>/backups` to another computer now and then.
 
+On an UNO Q, the LED matrix can also show **OK** or **X** after each change: see
+[`extras/uno-q-matrix`](extras/uno-q-matrix/README.md).
+
 ### Install it on your phone
 
 Open the dashboard in the phone's browser and choose *Install app* / *Add to Home screen*. Chrome only offers a real
@@ -627,6 +630,7 @@ backend/                 FastAPI backend (Python 3.11+)
 frontend/                React + TypeScript + Vite + Tailwind dashboard
 mcp_server/              MCP server (stdio) → backend REST API
 scripts/                 run scripts (Windows .ps1, Linux .sh) and MCP registration
+extras/uno-q-matrix/     LED matrix pictures and OK / X display for an Arduino UNO Q hub
 ```
 
 ## Adding a new brand

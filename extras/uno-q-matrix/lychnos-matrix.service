@@ -1,0 +1,11 @@
+[Unit]
+Description=Show on the LED matrix how each Lychnos change went
+
+[Service]
+ExecStart=/usr/bin/python3 %h/.local/share/lychnos-matrix/lychnos_matrix.py
+Restart=always
+RestartSec=5
+Nice=10
+
+[Install]
+WantedBy=default.target
