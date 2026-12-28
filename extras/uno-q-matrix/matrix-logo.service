@@ -1,9 +1,0 @@
-[Unit]
-Description=Put the Arduino logo back on the LED matrix after the holidays
-
-[Service]
-Type=oneshot
-ExecStart=/bin/sh -c 'arduino-app-cli properties set default user:arduino-logo && { arduino-app-cli app stop user:christmas-tree || true; } && arduino-app-cli app start user:arduino-logo'
-TimeoutStartSec=600
-Restart=on-failure
-RestartSec=120

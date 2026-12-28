@@ -409,7 +409,7 @@ A small Linux board can run Lychnos day and night, with the PC switched off. Ver
 
 The daily backups stay on the board, so copy `<data folder>/backups` to another computer now and then.
 
-On an UNO Q, the LED matrix can also show **OK** or **X** after each change: see
+On an UNO Q, the LED matrix can show the time, the temperature and **OK** or **X** after each change: see
 [`extras/uno-q-matrix`](extras/uno-q-matrix/README.md).
 
 ### Install it on your phone
@@ -630,7 +630,7 @@ backend/                 FastAPI backend (Python 3.11+)
 frontend/                React + TypeScript + Vite + Tailwind dashboard
 mcp_server/              MCP server (stdio) → backend REST API
 scripts/                 run scripts (Windows .ps1, Linux .sh) and MCP registration
-extras/uno-q-matrix/     LED matrix pictures and OK / X display for an Arduino UNO Q hub
+extras/uno-q-matrix/     LED matrix of an Arduino UNO Q hub: time, temperature, OK / X, pictures
 ```
 
 ## Adding a new brand
