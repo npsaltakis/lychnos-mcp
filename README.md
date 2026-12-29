@@ -76,6 +76,22 @@ The name is also an acronym of what the project is:
 
 ## Features
 
+### At a glance
+
+| | What Lychnos does |
+|---|---|
+| **Lights** | On/off, brightness, colour, white temperature, presets, gradients (RGBIC), effects (rainbow, breathe, candle), Govee music mode; one light, a room or all of them |
+| **Scenes and rooms** | Save a look and bring it back with one tap; group lights by room |
+| **Automations** | At a time, at sunrise or sunset, on chosen days, only when someone is home; wake-up light and sleep light |
+| **Presence and vacation** | Lights off when everyone leaves, on when someone arrives; random evening lights while you are away |
+| **Weight** | Reads a Bluetooth scale: today's weight, charts, weekly averages, daily report |
+| **Information** | Weather, hours each light was on, a log of every change, health of the board it runs on |
+| **Messages** | Telegram, ntfy, email or browser push when a light drops off, an automation fails, someone leaves or arrives, or you weigh yourself |
+| **Control from** | The dashboard, a phone (installable), a Telegram bot, and Claude through MCP |
+| **Looks after itself** | Daily backups, a watchdog, automatic retry of lights and brands that did not answer |
+
+### In detail
+
 - **Dashboard** (React + Tailwind, dark, mobile-friendly): the lights come first, in compact cards with on/off and
   brightness; colour picker, colour temperature, presets and effects open on demand. *All lights* controls and
   scenes at the top; weather, upcoming automations and board health at the side (below the lights on a
@@ -132,10 +148,18 @@ The name is also an acronym of what the project is:
   Google Home and wall switches.
 - **Daily backups** of the database (devices, rooms, scenes, automations, log), keeping the last 14, plus a
   *Back up now* button. Secrets are not in the database.
-- **Telegram commands** (optional): write to your bot “on”, “off living room”, “40%”, “scene movie”, “status” or
-  “menu” for buttons. It only obeys your own chat id and uses long polling, so nothing is exposed to the internet.
-  “status” lists the lights with their hours on today and yesterday and, on a Linux board, its temperature, CPU, memory, free space, Wi-Fi and uptime.
-  If `~/domain-watch/domains.json` exists (`[{"name", "manual", "expires"}]`), “domains” lists when each one expires.
+- **Telegram commands** (optional): control the lights by writing to your own bot, in Greek or English. It only
+  obeys your own chat id and uses long polling, so nothing is exposed to the internet.
+
+  | Write | What it does |
+  |---|---|
+  | `on` / `off`, `άναψε` / `σβήσε` | All lights. Add a light or a room: `off living room` |
+  | `40%`, `40% desk` | Brightness, for all lights or one light or room |
+  | `scenes`, `scene movie`, or just the scene's name | Lists the scenes as buttons, or runs one |
+  | `status`, `κατάσταση` | Each light with its hours on today and yesterday and, on a Linux board, temperature, CPU, memory, free space, Wi-Fi and uptime |
+  | `domain` | When each of your domains expires, soonest first. Only if `~/domain-watch/domains.json` exists (see [Setting up the extras](#setting-up-the-extras)) |
+  | `menu`, `μενού` | Buttons for the common actions |
+
 - **Log**: every switch-on, switch-off, brightness and colour change with its time, who made it (dashboard,
   Claude, a scene, an automation, or an *external* change from Google Home, the vendor app or a wall switch) and
   whether the device confirmed it, plus when a light went offline and came back. Filter by device or type and
@@ -202,7 +226,7 @@ Planned or possible integrations (see [Adding a new brand](#adding-a-new-brand))
 | **Matter** (any brand, incl. newer Xiaomi) | Matter over Wi-Fi/Thread | The closest thing to "works with everything locally". Needs a Matter controller (e.g. python-matter-server); Thread devices also need a border router. |
 | **Xiaomi Mi Home** (miIO/MIoT lights) | miIO (encrypted UDP 54321) | Needs a per-device token with no official way to obtain it, so it is not planned. |
 | Philips Hue | Hue Bridge local REST API | Requires the Hue Bridge. |
-| TP-Link Kasa / Tapo, LIFX, WiZ, Shelly, Nanoleaf | Documented/established LAN protocols | Each needs its own provider. |
+| TP-Link Kasa / Tapo, LIFX, Nanoleaf | Documented/established LAN protocols | Each needs its own provider. |
 
 > **Why isn't "any device on the LAN" enough?** Being reachable on the network does not mean a device can
 > be controlled. Every manufacturer uses its own local protocol, and many require a per-device key.
@@ -229,6 +253,9 @@ All of these are optional and off until you turn them on.
 - **Telegram commands** (Settings → Notifications → Telegram): set the bot token and press *Find chat* first,
   then tick *Also accept commands from this chat*. Commands work in Greek or English: `on`, `off living room`,
   `40%`, `scene movie`, `status`, `menu`.
+- **Domain list in Telegram**: Lychnos only shows the dates, it does not look them up. Write the list yourself, or have
+  another program write it, to `~/domain-watch/domains.json` on the computer Lychnos runs on:
+  `[{"name": "example.com", "manual": true, "expires": "2030-01-31"}]`.
 - **Govee music mode**: in the Govee Home app, Profile → Settings → *Apply for API Key* (it arrives by email),
   then from `backend/`:
 
@@ -706,6 +733,7 @@ cd frontend;    npm run dev      # http://127.0.0.1:5173
 - [x] Bluetooth bathroom scales (Eufy C20 verified; Xiaomi formats), weight card and chart, MCP `get_weight`
 - [x] Always-on hub on an Arduino UNO Q: secrets without a keyring, LAN access, start after a reboot
 - [x] New home page (lights first), board health card, install on a phone
+- [x] Messages when everyone leaves or someone comes home; board readings, hours on and domain dates in the Telegram bot
 - [ ] Sensor-based automations on the UNO Q: clap switch, bedside button, motion and light sensors
 - [ ] More providers: Matter, …
 
