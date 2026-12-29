@@ -134,6 +134,7 @@ The name is also an acronym of what the project is:
   *Back up now* button. Secrets are not in the database.
 - **Telegram commands** (optional): write to your bot “on”, “off living room”, “40%”, “scene movie”, “status” or
   “menu” for buttons. It only obeys your own chat id and uses long polling, so nothing is exposed to the internet.
+  “status” lists the lights and, on a Linux board, its temperature, CPU, memory, free space, Wi-Fi and uptime.
 - **Log**: every switch-on, switch-off, brightness and colour change with its time, who made it (dashboard,
   Claude, a scene, an automation, or an *external* change from Google Home, the vendor app or a wall switch) and
   whether the device confirmed it, plus when a light went offline and came back. Filter by device or type and

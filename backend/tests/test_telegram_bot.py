@@ -5,6 +5,8 @@ import json
 import httpx
 from fastapi.testclient import TestClient
 
+from app.services.host_service import DiskStatus, HostStatus
+from app.services.telegram_bot import host_lines
 from tests.conftest import AUTH, register_all
 
 
@@ -38,6 +40,29 @@ def test_text_commands(client: TestClient) -> None:
     assert kb["inline_keyboard"][0][0]["text"] == "🎬 Ταινία"
     log = client.get("/api/activity?limit=50", headers=AUTH).json()
     assert any(e["source"].startswith("telegram") for e in log)
+
+
+def test_status_includes_the_board(client: TestClient) -> None:
+    register_all(client)
+    bot = client.app.state.telegram_bot
+    host = client.app.state.host_service
+    host._status = HostStatus()  # not a Linux board: lights only
+    reply, _ = client.portal.call(bot.handle_text, "status")
+    assert "Desk Bar" in reply and "CPU" not in reply
+
+    host._status = HostStatus(
+        available=True, model="Board", temperature_c=30.2, cpu_percent=0, memory_total_mb=1740, memory_used_mb=630,
+        disks=[DiskStatus(path="/", total_bytes=10 * 1024**3, free_bytes=int(3.5 * 1024**3))],
+        wifi_signal=89, uptime_s=86400 + 16 * 3600,
+    )
+    reply, _ = client.portal.call(bot.handle_text, "κατάσταση")
+    for part in ("Desk Bar", "Board", "30,2°C", "CPU: 0%", "0,6 / 1,7 GB (36%)", "3,5 GB", "Wi-Fi: 89%", "1 μέρα 16 ώ."):
+        assert part in reply
+
+
+def test_missing_board_readings_are_left_out() -> None:
+    assert host_lines(HostStatus(available=True)) == []
+    assert host_lines(HostStatus(available=True, uptime_s=59 * 60)) == ["", "🖥 Υπολογιστής", "⏱ Ανοιχτή: 59 λ."]
 
 
 def test_poll_obeys_only_the_owner(client: TestClient) -> None:

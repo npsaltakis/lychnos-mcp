@@ -155,7 +155,9 @@ def create_app(
             SettingsRepository(db), secrets_backend, bus, device_service
         )
         app.state.notification_service = notification_service
-        telegram_bot = TelegramBot(notification_service, device_service, scene_service, room_repo)
+        telegram_bot = TelegramBot(
+            notification_service, device_service, scene_service, room_repo, host=host_service
+        )
         app.state.telegram_bot = telegram_bot
 
         await device_service.start()

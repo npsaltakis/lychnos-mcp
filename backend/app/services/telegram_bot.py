@@ -6,7 +6,7 @@ is ignored. Commands are logged with the source "telegram".
 
 Commands (Greek or English, with or without "/"):
   menu / μενού              buttons for the common actions
-  status / κατάσταση        which lights are on
+  status / κατάσταση        which lights are on, and how the board is doing
   on [what] / άναψε [what]  what = light name, room name or nothing for all
   off [what] / σβήσε [what]
   50% [what] / φωτεινότητα 50 [what]
@@ -27,6 +27,7 @@ from app.core.errors import AppError
 from app.domain.models import BatchResult, Command, CommandOutcome, SetBrightness, SetPower
 from app.persistence.repositories import RoomRepository
 from app.services.device_service import DeviceService
+from app.services.host_service import HostService, HostStatus
 from app.services.notification_service import NotificationService
 from app.services.notify_senders import TELEGRAM_API
 from app.services.scene_service import SceneService
@@ -61,6 +62,40 @@ def normalize(text: str) -> str:
     return "".join(c for c in decomposed if unicodedata.category(c) != "Mn")
 
 
+def _number(value: float) -> str:
+    return f"{value:.1f}".replace(".", ",")
+
+
+def _uptime(seconds: int) -> str:
+    days, rest = divmod(seconds, 86400)
+    hours, minutes = rest // 3600, rest % 3600 // 60
+    if days:
+        return f"{days} {'μέρα' if days == 1 else 'μέρες'} {hours} ώ."
+    return f"{hours} ώ. {minutes} λ." if hours else f"{minutes} λ."
+
+
+def host_lines(host: HostStatus) -> list[str]:
+    """The computer Lychnos runs on; a reading it does not have is left out."""
+    if not host.available:
+        return []
+    lines = []
+    if host.temperature_c is not None:
+        lines.append(f"🌡 Θερμοκρασία: {_number(host.temperature_c)}°C")
+    if host.cpu_percent is not None:
+        lines.append(f"⚙️ CPU: {host.cpu_percent}%")
+    if host.memory_total_mb and host.memory_used_mb is not None:
+        used, total = host.memory_used_mb, host.memory_total_mb
+        lines.append(f"🧠 RAM: {_number(used / 1024)} / {_number(total / 1024)} GB ({round(used / total * 100)}%)")
+    for disk in host.disks:
+        name = "Χώρος" if disk.path == "/" else "Χώρος (home)"
+        lines.append(f"💾 {name}: {_number(disk.free_bytes / 1024**3)} GB ελεύθερα")
+    if host.wifi_signal is not None:
+        lines.append(f"📶 Wi-Fi: {host.wifi_signal}%")
+    if host.uptime_s is not None:
+        lines.append(f"⏱ Ανοιχτή: {_uptime(host.uptime_s)}")
+    return ["", f"🖥 {host.model or 'Υπολογιστής'}", *lines] if lines else []
+
+
 def menu_keyboard() -> dict[str, Any]:
     return {
         "inline_keyboard": [
@@ -78,11 +113,13 @@ class TelegramBot:
         scenes: SceneService,
         rooms: RoomRepository,
         http: httpx.AsyncClient | None = None,
+        host: HostService | None = None,
     ) -> None:
         self._notifications = notifications
         self._devices = devices
         self._scenes = scenes
         self._rooms = rooms
+        self._host = host
         self._http = http
         self._own_http = http is None
         self._offset: int | None = None
@@ -200,9 +237,7 @@ class TelegramBot:
 
     def _status(self) -> str:
         views = self._devices.list_devices(registered=True)
-        if not views:
-            return "Δεν υπάρχουν καταχωρημένα φώτα."
-        lines = []
+        lines = [] if views else ["Δεν υπάρχουν καταχωρημένα φώτα."]
         for v in sorted(views, key=lambda v: v.device.name.lower()):
             s = v.runtime.state
             if v.runtime.availability.value == "offline":
@@ -211,6 +246,8 @@ class TelegramBot:
                 lines.append(f"🟡 {v.device.name}: αναμμένο" + (f" {s.brightness}%" if s.brightness else ""))
             else:
                 lines.append(f"⚫ {v.device.name}: σβηστό")
+        if self._host is not None:
+            lines += host_lines(self._host.status())
         return "\n".join(lines)
 
     async def _group(self, command: Command, target: str, verb: str) -> str:
