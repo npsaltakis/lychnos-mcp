@@ -29,6 +29,7 @@ class EventType(StrEnum):
     WEIGHT_RECORDED = "weight_recorded"
     ACTIVITY_ADDED = "activity_added"
     AUTOMATION_RAN = "automation_ran"
+    PRESENCE_CHANGED = "presence_changed"  # everyone left / someone came home, after the lights were handled
     NOTIFICATION = "notification"
     RESYNC_REQUIRED = "resync_required"  # subscriber fell behind; reload full state
 

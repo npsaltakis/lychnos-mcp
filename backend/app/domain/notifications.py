@@ -15,6 +15,7 @@ class NotificationEvent(StrEnum):
     AUTOMATION_RAN = "automation_ran"
     COMMAND_FAILED = "command_failed"
     WEIGHT = "weight"
+    PRESENCE = "presence"
     TEST = "test"
 
 
@@ -51,6 +52,7 @@ class EventToggles(BaseModel):
     automation_ran: bool = False
     command_failed: bool = False
     weight: bool = True
+    presence: bool = True
 
 
 class NotificationSettings(BaseModel):

@@ -325,6 +325,7 @@ export interface NotificationSettings {
     automation_ran: boolean;
     command_failed: boolean;
     weight: boolean;
+    presence: boolean;
   };
 }
 
@@ -348,6 +349,7 @@ export type LiveEvent =
   | { type: "notification"; data: { level: string; message: string }; ts: string }
   | { type: "effects_changed"; data: { running: RunningEffect[] }; ts: string }
   | { type: "weight_recorded"; data: Record<string, unknown>; ts: string }
+  | { type: "presence_changed"; data: Record<string, unknown>; ts: string }
   | { type: "resync_required"; data: Record<string, never>; ts: string };
 
 export type EffectName = "rainbow" | "breathe" | "candle";

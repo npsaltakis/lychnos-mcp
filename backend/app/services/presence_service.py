@@ -38,7 +38,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.core.net import local_subnet_ips
 from app.core.errors import AppError
-from app.domain.models import Availability, CommandOutcome, SetPower, utcnow
+from app.domain.models import Availability, BatchResult, CommandOutcome, SetPower, utcnow
 from app.persistence.repositories import ActivityRepository, SettingsRepository
 from app.services.device_service import DeviceService
 from app.services.events import EventBus, EventType
@@ -458,13 +458,27 @@ class PresenceService:
         self._bus.publish(EventType.AUTOMATIONS_CHANGED)
         s = self._settings
         self._unfinished = set()
+        batch: BatchResult | None = None
         if not home and s.on_leave == "all_off":
-            await self._switch_all(False, now)
+            batch = await self._switch_all(False, now)
         elif home and s.on_arrive != "nothing" and (not s.arrive_only_dark or self._is_dark(now)):
             if s.on_arrive == "scene" and s.arrive_scene_id:
-                await self._scenes.activate(s.arrive_scene_id, source=SOURCE)
+                batch = await self._scenes.activate(s.arrive_scene_id, source=SOURCE)
             elif s.on_arrive == "all_on":
-                await self._switch_all(True, now)
+                batch = await self._switch_all(True, now)
+        self._announce(home, batch, now)
+
+    def _announce(self, home: bool, batch: BatchResult | None, now: datetime) -> None:
+        """Tell the notifications who is home and which lights did (not) confirm."""
+        results = batch.results if batch else []
+        lights = {r.device_id for r in results}
+        problems = {r.device_id for r in results if r.outcome is not CommandOutcome.CONFIRMED}
+        self._bus.publish(EventType.PRESENCE_CHANGED, {
+            "home": home,
+            "people": [p.name for p in self._settings.people if self._is_home(p.mac, now)],
+            "lights": len(lights),
+            "problems": sorted(problems),
+        })
 
     async def _log_person(self, person: Person, home: bool, now: datetime) -> None:
         """Note in the change log who arrived, or left and when their phone was last seen."""
@@ -481,11 +495,12 @@ class PresenceService:
             return
         self._bus.publish(EventType.ACTIVITY_ADDED)
 
-    async def _switch_all(self, on: bool, now: datetime) -> None:
+    async def _switch_all(self, on: bool, now: datetime) -> BatchResult:
         batch = await self._devices.execute_on_group(SetPower(on=on), room_id=None, source=SOURCE)
         self._unfinished = {r.device_id for r in batch.results if r.outcome is CommandOutcome.FAILED}
         self._unfinished_on = on
         self._unfinished_until = now + (RETRY_ON_FOR if on else RETRY_OFF_FOR)
+        return batch
 
     async def _retry_unfinished(self, now: datetime) -> None:
         """A light was unreachable when everyone left (or arrived): finish the job once it answers."""
@@ -505,6 +520,8 @@ class PresenceService:
                     )
                     if result.outcome is CommandOutcome.FAILED:
                         continue
+                    if not self._unfinished_on and result.outcome is CommandOutcome.CONFIRMED:
+                        self._bus.publish(EventType.PRESENCE_CHANGED, {"home": False, "late_off": device_id})
             except AppError:
                 pass  # the light was removed meanwhile
             self._unfinished.discard(device_id)

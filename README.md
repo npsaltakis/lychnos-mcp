@@ -143,7 +143,8 @@ The name is also an acronym of what the project is:
 - **Notifications** (all off by default, each with its own switch and a *Test* button in Settings):
   [ntfy](https://ntfy.sh) (free phone app, no account), Telegram (your own bot), email (SMTP, e.g. Gmail with an
   App Password) and browser push notifications from the dashboard itself. Choose which events notify you: a light
-  goes offline / comes back, an automation fails or runs, a command fails, a new weighing. Tokens and passwords are kept in the
+  goes offline / comes back, an automation fails or runs, a command fails, a new weighing, everyone left /
+  someone came home (and whether the lights obeyed). Tokens and passwords are kept in the
   OS keyring (or an owner-only file on a headless hub), never in the database or `.env`.
 
   | Channel | Setup |

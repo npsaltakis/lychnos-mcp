@@ -219,3 +219,47 @@ def test_disabled_channels_send_nothing(client: TestClient, provider: FakeProvid
         client.get(f"/api/devices/{ids['Desk Bar']}/state?refresh=true", headers=AUTH)
     time.sleep(0.2)
     assert outbox.requests == []
+
+
+def test_leaving_and_arriving_are_notified(client: TestClient, provider: FakeProvider, outbox: Outbox) -> None:
+    from datetime import datetime, timedelta, timezone
+
+    from tests.test_presence import _home_with_actions, _switch
+
+    client.put("/api/notifications", json=settings(
+        telegram={"enabled": True, "chat_id": "12345"}, secrets={"telegram_token": "123:abc"}), headers=AUTH)
+    t0 = datetime(2026, 12, 27, 9, tzinfo=timezone.utc)
+    desk, scanner = _home_with_actions(client, t0)
+    _switch(client, desk, True)
+    scan = client.app.state.presence_service.scan
+
+    def texts() -> list[str]:
+        return [body["text"] for url, body in outbox.requests if url.endswith("/sendMessage")]
+
+    scanner.present = False
+    client.portal.call(scan, t0 + timedelta(minutes=16))
+    assert _wait_for(lambda: any("Δεν είναι κανείς στο σπίτι" in t and "Έσβησ" in t for t in texts()))
+    client.portal.call(scan, t0 + timedelta(minutes=17))  # still away: no second message
+    scanner.present = True
+    client.portal.call(scan, t0 + timedelta(minutes=30))
+    assert _wait_for(lambda: any("Στο σπίτι: " in t for t in texts()))
+    assert sum("Δεν είναι κανείς" in t for t in texts()) == 1
+
+    provider.lights["aa:01"].online = False
+    scanner.present = False
+    client.portal.call(scan, t0 + timedelta(minutes=60))
+    assert _wait_for(lambda: any("Χωρίς επιβεβαίωση: Desk Bar" in t for t in texts()))
+
+    outbox.requests.clear()
+    client.put("/api/notifications", json=settings(
+        telegram={"enabled": True, "chat_id": "12345"}, events={"presence": False}), headers=AUTH)
+    scanner.present = True
+    client.portal.call(scan, t0 + timedelta(minutes=70))
+    time.sleep(0.1)
+    assert not any("Στο σπίτι" in t for t in texts())
+
+
+def test_light_that_went_off_later_is_reported(client: TestClient) -> None:
+    desk = register_all(client)["Desk Bar"]
+    n = client.app.state.notification_service._presence_message({"home": False, "late_off": desk})
+    assert n.title == "✅ Desk Bar: έσβησε τελικά"

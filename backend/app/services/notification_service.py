@@ -4,6 +4,7 @@ Watches the event bus while at least one channel is enabled:
 - a light goes offline / comes back online
 - an automation fails (or runs, if wanted)
 - a command fails (off by default: can be noisy)
+- everyone left, or someone came home, and what happened to the lights
 Every channel is disabled until the user turns it on in Settings.
 """
 
@@ -267,6 +268,39 @@ class NotificationService:
                     self._tasks.add(task)
                     task.add_done_callback(self._tasks.discard)
 
+    def _device_name(self, device_id: str) -> str:
+        try:
+            return self._devices.get_device(device_id).name
+        except Exception:
+            return device_id
+
+    def _presence_message(self, data: dict[str, Any]) -> Notification:
+        if late := data.get("late_off"):
+            name = self._device_name(late)
+            return Notification(
+                event=NotificationEvent.PRESENCE,
+                title=f"✅ {name}: έσβησε τελικά",
+                message="Δεν απαντούσε όταν έφυγες και έσβησε μόλις ξαναβρέθηκε.",
+            )
+        home, lights = bool(data["home"]), int(data["lights"])
+        problems = [self._device_name(d) for d in data["problems"]]
+        if not lights:
+            message = "Δεν άλλαξε κάτι στα φώτα."
+        elif problems:
+            done = "Άναψαν" if home else "Έσβησαν"
+            message = f"{done} {lights - len(problems)} από {lights} φώτα. ⚠️ Χωρίς επιβεβαίωση: {', '.join(problems)}"
+        elif home:
+            message = "Άναψε το φως." if lights == 1 else f"Άναψαν και τα {lights} φώτα."
+        else:
+            message = "Έσβησε το φως." if lights == 1 else f"Έσβησαν και τα {lights} φώτα."
+        who = ", ".join(data["people"])
+        return Notification(
+            event=NotificationEvent.PRESENCE,
+            title=(f"🏠 Στο σπίτι: {who}" if who else "🏠 Κάποιος γύρισε") if home else "🚪 Δεν είναι κανείς στο σπίτι",
+            message=message,
+            priority="high" if problems and not home else "default",
+        )
+
     def _translate(self, event: Event) -> tuple[Notification | None, str | None]:
         data = event.data
         if event.type is EventType.DEVICE_RUNTIME:
@@ -324,6 +358,8 @@ class NotificationService:
                 tags=["scales"],
                 priority="low",
             ), None
+        if event.type is EventType.PRESENCE_CHANGED:
+            return self._presence_message(data), None
         if event.type is EventType.COMMAND_RESULT and data.get("outcome") == "failed":
             device_id = data.get("device_id", "")
             try:
