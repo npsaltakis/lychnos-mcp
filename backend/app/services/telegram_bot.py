@@ -11,14 +11,18 @@ Commands (Greek or English, with or without "/"):
   off [what] / σβήσε [what]
   50% [what] / φωτεινότητα 50 [what]
   scene <name> / σκηνή <name>, scenes / σκηνές
+  domains                   when each domain expires (only with a domain watcher on this computer)
 """
 
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 import unicodedata
+from datetime import date, datetime
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -102,11 +106,48 @@ def host_lines(host: HostStatus) -> list[str]:
     return ["", f"🖥 {host.model or 'Υπολογιστής'}", *lines] if lines else []
 
 
-def menu_keyboard() -> dict[str, Any]:
+def domain_dates(folder: Path) -> dict[str, date | None]:
+    """Expiry dates kept by an optional domain watcher: domains.json (the list) and state.json (what it looked up)."""
+
+    def load(name: str, kind: type) -> Any:
+        try:
+            data = json.loads((folder / name).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return kind()
+        return data if isinstance(data, kind) else kind()
+
+    state = load("state.json", dict)
+    out: dict[str, date | None] = {}
+    for item in load("domains.json", list):
+        found = None if item.get("manual") else (state.get(item["name"]) or {}).get("expires")
+        iso = found or item.get("expires")
+        try:
+            out[item["name"]] = datetime.fromisoformat(iso.replace("Z", "+00:00")).date() if iso else None
+        except ValueError:
+            out[item["name"]] = None
+    return out
+
+
+def domain_lines(dates: dict[str, date | None], today: date) -> list[str]:
+    lines = []
+    for name, expires in sorted(dates.items(), key=lambda d: (d[1] or date.max, d[0])):
+        if expires is None:
+            lines.append(f"⚪ {name}: άγνωστη ημερομηνία")
+            continue
+        days = (expires - today).days
+        icon = "🔴" if days <= 7 else "🟡" if days <= 30 else "🟢"
+        left = "έληξε" if days < 0 else "σήμερα" if days == 0 else f"{days} {'μέρα' if days == 1 else 'μέρες'}"
+        lines.append(f"{icon} {name}: {expires:%d/%m/%Y} ({left})")
+    return lines
+
+
+def menu_keyboard(domains: bool = False) -> dict[str, Any]:
+    extra = [[{"text": "🌐 Domain", "callback_data": "domains"}]] if domains else []
     return {
         "inline_keyboard": [
             [{"text": "💡 Άναμμα όλων", "callback_data": "on"}, {"text": "🌑 Σβήσιμο όλων", "callback_data": "off"}],
             [{"text": "📋 Κατάσταση", "callback_data": "status"}, {"text": "🎬 Σκηνές", "callback_data": "scenes"}],
+            *extra,
         ]
     }
 
@@ -121,6 +162,7 @@ class TelegramBot:
         http: httpx.AsyncClient | None = None,
         host: HostService | None = None,
         usage: UsageService | None = None,
+        domains_dir: Path | None = None,
     ) -> None:
         self._notifications = notifications
         self._devices = devices
@@ -128,6 +170,7 @@ class TelegramBot:
         self._rooms = rooms
         self._host = host
         self._usage = usage
+        self._domains_dir = domains_dir
         self._http = http
         self._own_http = http is None
         self._offset: int | None = None
@@ -216,7 +259,7 @@ class TelegramBot:
         rest = rest.strip()
         try:
             if text in WORDS_MENU or first in WORDS_MENU:
-                return HELP, menu_keyboard()
+                return self._help()
             if text in WORDS_STATUS or first in WORDS_STATUS:
                 return await self._status(), None
             if first in WORDS_ON:
@@ -235,13 +278,28 @@ class TelegramBot:
                 return await self._scene_menu()
             if first in WORDS_SCENE:
                 return await self._scene(rest)
+            if "domain" in text and self._has_domains():
+                return await self._domains(), None
             # A scene name on its own
             for scene in await self._scenes.list():
                 if normalize(scene.name) == text:
                     return await self._scene(scene.id, by_id=True)
         except AppError as error:
             return f"⚠️ {error.message}", None
-        return "Δεν το κατάλαβα. " + HELP, menu_keyboard()
+        text, keyboard = self._help()
+        return "Δεν το κατάλαβα. " + text, keyboard
+
+    def _has_domains(self) -> bool:
+        return self._domains_dir is not None and (self._domains_dir / "domains.json").is_file()
+
+    def _help(self) -> tuple[str, dict[str, Any]]:
+        domains = self._has_domains()
+        return HELP + ("\n• domain: πότε λήγουν" if domains else ""), menu_keyboard(domains)
+
+    async def _domains(self) -> str:
+        assert self._domains_dir is not None
+        dates = await asyncio.to_thread(domain_dates, self._domains_dir)
+        return "\n".join(["🌐 Λήξη domain", *domain_lines(dates, date.today())]) if dates else "Δεν υπάρχουν domain στη λίστα."
 
     async def _status(self) -> str:
         views = self._devices.list_devices(registered=True)

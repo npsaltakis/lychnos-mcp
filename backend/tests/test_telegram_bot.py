@@ -1,13 +1,14 @@
 """Telegram commands: only the owner's chat is obeyed; on/off/brightness/scenes/status work."""
 
 import json
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from pathlib import Path
 
 import httpx
 from fastapi.testclient import TestClient
 
 from app.services.host_service import DiskStatus, HostStatus
-from app.services.telegram_bot import _hours, host_lines
+from app.services.telegram_bot import _hours, domain_lines, host_lines
 from tests.conftest import AUTH, register_all
 
 
@@ -73,6 +74,36 @@ def test_status_shows_hours_on(client: TestClient) -> None:
     lines = reply.splitlines()
     row = lines[next(i for i, line in enumerate(lines) if "Desk Bar" in line) + 1]
     assert "σήμερα" in row and row.endswith("χθες 1 ώ. 30 λ.")
+
+
+def test_domain_list(client: TestClient, tmp_path: Path) -> None:
+    register_all(client)
+    bot = client.app.state.telegram_bot
+    bot._domains_dir = tmp_path  # no watcher here: the command does not exist
+    reply, kb = client.portal.call(bot.handle_text, "domains")
+    assert "Δεν το κατάλαβα" in reply and "domain" not in reply and len(kb["inline_keyboard"]) == 2
+
+    (tmp_path / "domains.json").write_text(json.dumps([
+        {"name": "late.example", "manual": True, "expires": "2099-05-02"},
+        {"name": "first.example", "manual": False, "expires": "2098-01-01T00:00:00Z"},
+        {"name": "unknown.example", "manual": True, "expires": None},
+    ]))
+    (tmp_path / "state.json").write_text(json.dumps({"first.example": {"expires": "2099-01-01T05:00:00Z"}}))
+    reply, _ = client.portal.call(bot.handle_text, "λίστα με όλα τα Domain πότε λήγουν")
+    lines = reply.splitlines()
+    assert "first.example: 01/01/2099" in lines[1]  # the looked-up date wins over the list
+    assert "late.example: 02/05/2099" in lines[2] and "άγνωστη" in lines[3]
+    _, kb = client.portal.call(bot.handle_text, "menu")
+    assert kb["inline_keyboard"][-1][0]["callback_data"] == "domains"
+    (tmp_path / "domains.json").write_text("not json")
+    assert "Δεν υπάρχουν" in client.portal.call(bot.handle_text, "domains")[0]
+
+
+def test_domain_lines_show_urgency() -> None:
+    day = date(2027, 4, 1)
+    dates = {"a": day - timedelta(days=1), "b": day, "c": day + timedelta(days=1), "d": day + timedelta(days=20), "e": day + timedelta(days=99)}
+    text = [line.split(": ")[0][0] + line[line.index("("):] for line in domain_lines(dates, day)]
+    assert text == ["🔴(έληξε)", "🔴(σήμερα)", "🔴(1 μέρα)", "🟡(20 μέρες)", "🟢(99 μέρες)"]
 
 
 def test_hours_are_rounded_to_minutes() -> None:

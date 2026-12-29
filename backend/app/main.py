@@ -158,6 +158,7 @@ def create_app(
         telegram_bot = TelegramBot(
             notification_service, device_service, scene_service, room_repo,
             host=host_service, usage=app.state.usage_service,
+            domains_dir=Path.home() / "domain-watch",
         )
         app.state.telegram_bot = telegram_bot
 
