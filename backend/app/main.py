@@ -156,7 +156,8 @@ def create_app(
         )
         app.state.notification_service = notification_service
         telegram_bot = TelegramBot(
-            notification_service, device_service, scene_service, room_repo, host=host_service
+            notification_service, device_service, scene_service, room_repo,
+            host=host_service, usage=app.state.usage_service,
         )
         app.state.telegram_bot = telegram_bot
 

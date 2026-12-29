@@ -6,7 +6,7 @@ is ignored. Commands are logged with the source "telegram".
 
 Commands (Greek or English, with or without "/"):
   menu / μενού              buttons for the common actions
-  status / κατάσταση        which lights are on, and how the board is doing
+  status / κατάσταση        which lights are on, their hours today and yesterday, and the board
   on [what] / άναψε [what]  what = light name, room name or nothing for all
   off [what] / σβήσε [what]
   50% [what] / φωτεινότητα 50 [what]
@@ -31,6 +31,7 @@ from app.services.host_service import HostService, HostStatus
 from app.services.notification_service import NotificationService
 from app.services.notify_senders import TELEGRAM_API
 from app.services.scene_service import SceneService
+from app.services.usage_service import UsageService
 
 log = logging.getLogger(__name__)
 
@@ -74,6 +75,11 @@ def _uptime(seconds: int) -> str:
     return f"{hours} ώ. {minutes} λ." if hours else f"{minutes} λ."
 
 
+def _hours(hours: float) -> str:
+    h, m = divmod(round(hours * 60), 60)
+    return f"{h} ώ. {m} λ." if h and m else f"{h} ώ." if h else f"{m} λ."
+
+
 def host_lines(host: HostStatus) -> list[str]:
     """The computer Lychnos runs on; a reading it does not have is left out."""
     if not host.available:
@@ -114,12 +120,14 @@ class TelegramBot:
         rooms: RoomRepository,
         http: httpx.AsyncClient | None = None,
         host: HostService | None = None,
+        usage: UsageService | None = None,
     ) -> None:
         self._notifications = notifications
         self._devices = devices
         self._scenes = scenes
         self._rooms = rooms
         self._host = host
+        self._usage = usage
         self._http = http
         self._own_http = http is None
         self._offset: int | None = None
@@ -210,7 +218,7 @@ class TelegramBot:
             if text in WORDS_MENU or first in WORDS_MENU:
                 return HELP, menu_keyboard()
             if text in WORDS_STATUS or first in WORDS_STATUS:
-                return self._status(), None
+                return await self._status(), None
             if first in WORDS_ON:
                 return await self._group(SetPower(on=True), rest, "Άναψαν"), None
             if first in WORDS_OFF:
@@ -235,9 +243,11 @@ class TelegramBot:
             return f"⚠️ {error.message}", None
         return "Δεν το κατάλαβα. " + HELP, menu_keyboard()
 
-    def _status(self) -> str:
+    async def _status(self) -> str:
         views = self._devices.list_devices(registered=True)
         lines = [] if views else ["Δεν υπάρχουν καταχωρημένα φώτα."]
+        report = await self._usage.report(days=2) if self._usage is not None and views else None
+        usage = {d.device_id: d.hours for d in report.devices} if report else {}
         for v in sorted(views, key=lambda v: v.device.name.lower()):
             s = v.runtime.state
             if v.runtime.availability.value == "offline":
@@ -246,6 +256,9 @@ class TelegramBot:
                 lines.append(f"🟡 {v.device.name}: αναμμένο" + (f" {s.brightness}%" if s.brightness else ""))
             else:
                 lines.append(f"⚫ {v.device.name}: σβηστό")
+            if v.device.id in usage:
+                yesterday, today = usage[v.device.id]
+                lines.append(f"      σήμερα {_hours(today)} · χθες {_hours(yesterday)}")
         if self._host is not None:
             lines += host_lines(self._host.status())
         return "\n".join(lines)

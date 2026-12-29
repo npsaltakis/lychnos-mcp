@@ -1,12 +1,13 @@
 """Telegram commands: only the owner's chat is obeyed; on/off/brightness/scenes/status work."""
 
 import json
+from datetime import datetime, timedelta
 
 import httpx
 from fastapi.testclient import TestClient
 
 from app.services.host_service import DiskStatus, HostStatus
-from app.services.telegram_bot import host_lines
+from app.services.telegram_bot import _hours, host_lines
 from tests.conftest import AUTH, register_all
 
 
@@ -58,6 +59,24 @@ def test_status_includes_the_board(client: TestClient) -> None:
     reply, _ = client.portal.call(bot.handle_text, "κατάσταση")
     for part in ("Desk Bar", "Board", "30,2°C", "CPU: 0%", "0,6 / 1,7 GB (36%)", "3,5 GB", "Wi-Fi: 89%", "1 μέρα 16 ώ."):
         assert part in reply
+
+
+def test_status_shows_hours_on(client: TestClient) -> None:
+    desk = register_all(client)["Desk Bar"]
+    now = datetime.now().astimezone()
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    repo = client.app.state.usage_service._repo
+    # On for 90 minutes yesterday; today's figure depends on the clock, so only its presence is checked
+    client.portal.call(repo.add, desk, midnight - timedelta(hours=5), True)
+    client.portal.call(repo.add, desk, midnight - timedelta(hours=3, minutes=30), False)
+    reply, _ = client.portal.call(client.app.state.telegram_bot.handle_text, "status")
+    lines = reply.splitlines()
+    row = lines[next(i for i, line in enumerate(lines) if "Desk Bar" in line) + 1]
+    assert "σήμερα" in row and row.endswith("χθες 1 ώ. 30 λ.")
+
+
+def test_hours_are_rounded_to_minutes() -> None:
+    assert [_hours(h) for h in (0, 0.25, 1.999, 5.2, 24)] == ["0 λ.", "15 λ.", "2 ώ.", "5 ώ. 12 λ.", "24 ώ."]
 
 
 def test_missing_board_readings_are_left_out() -> None:
