@@ -44,6 +44,7 @@ from app.services.backup_service import BackupService
 from app.services.host_service import HostService
 from app.services.telegram_bot import TelegramBot
 from app.services.usage_service import UsageService
+from app.services.vision_service import VisionService
 from app.services.presence_service import PresenceService
 from app.services.effect_service import EffectService
 from app.services.weather_service import WeatherService
@@ -137,6 +138,7 @@ def create_app(
         app.state.backup_service = backup_service
         host_service = HostService()
         app.state.host_service = host_service
+        app.state.vision_service = VisionService(settings.vision_model_path)
         presence_service = PresenceService(
             SettingsRepository(db), device_service, scene_service, bus, automation_service.get_location,
             presence_scanner, activity=activity_repo,

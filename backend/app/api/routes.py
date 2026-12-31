@@ -30,6 +30,7 @@ from app.services.scale_service import AddScale, ScaleCandidate, ScaleStatus, Sc
 from app.services.weather_service import WeatherReport
 from app.services.effect_service import EffectRequest, RunningEffect
 from app.services.host_service import HostStatus
+from app.services.vision_service import MAX_BYTES, PhotoTooLargeError, VisionResult, VisionStatus
 from app.services.presence_service import Neighbor, PresenceSettings, PresenceStatus
 from app.services.vacation_service import VacationSettings, VacationStatus
 from app.domain.notifications import NotificationUpdate, NotificationView, PushSubscription
@@ -458,6 +459,23 @@ async def delete_weighing(weighing_id: int, request: Request) -> Response:
     if not await request.app.state.scale_service.delete(weighing_id):
         raise NotFoundError("Weighing not found", details={"id": weighing_id})
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@api.get("/vision", tags=["vision"])
+async def vision_status(request: Request) -> VisionStatus:
+    """Whether object recognition is installed on this computer."""
+    return request.app.state.vision_service.status()
+
+
+@api.post("/vision/detect", tags=["vision"])
+async def detect_objects(request: Request) -> VisionResult:
+    """Find everyday objects in a photo. The request body is the photo itself (JPEG, PNG or WebP)."""
+    photo = bytearray()
+    async for chunk in request.stream():
+        photo += chunk
+        if len(photo) > MAX_BYTES:
+            raise PhotoTooLargeError("The photo is too large", details={"max_bytes": MAX_BYTES})
+    return await request.app.state.vision_service.detect(bytes(photo))
 
 
 @api.get("/settings/presence", tags=["automations"])

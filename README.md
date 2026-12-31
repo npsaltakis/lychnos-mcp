@@ -85,6 +85,7 @@ The name is also an acronym of what the project is:
 | **Automations** | At a time, at sunrise or sunset, on chosen days, only when someone is home; wake-up light and sleep light |
 | **Presence and vacation** | Lights off when everyone leaves, on when someone arrives; random evening lights while you are away |
 | **Weight** | Reads a Bluetooth scale: today's weight, charts, weekly averages, daily report |
+| **Recognition** | Upload or take a photo and it finds the everyday objects in it, on your own computer (optional) |
 | **Information** | Weather, hours each light was on, a log of every change, health of the board it runs on |
 | **Messages** | Telegram, ntfy, email or browser push when a light drops off, an automation fails, someone leaves or arrives, or you weigh yourself |
 | **Control from** | The dashboard, a phone (installable), a Telegram bot, and Claude through MCP |
@@ -136,6 +137,10 @@ The name is also an acronym of what the project is:
   Smart Scale C20** (T9130, verified on hardware) and **Xiaomi Mi Smart Scale / Mi Body Composition Scale 2**
   (from their published format, not yet hardware-verified). The scale has to be within Bluetooth range of the
   computer.
+- **Object recognition** (optional, local, no cloud): on the *Recognition* page, take or choose a photo and it marks
+  what it finds, out of 80 everyday things (people, animals, furniture, kitchenware, vehicles…). Photos are never
+  stored. Each one is analysed in a short-lived, low-priority process with two threads, one photo at a time, so
+  the lights keep answering: about 4.5 s and 160 MB of memory per photo on an Arduino UNO Q.
 - **Presence**: knows whether anyone is home from the phones on the home Wi-Fi (MAC address from the computer's
   neighbour table plus a ping; no app on the phone). A *Devices on the network* list helps pick the phone. Shows
   who is home and since when. After N minutes without an answer someone counts as away, but first a
@@ -268,6 +273,10 @@ All of these are optional and off until you turn them on.
 - **Bathroom scale**: *Devices → Search the network* and **stand on the scale** while it searches (scales only
   broadcast while someone is on them), then press *Add*. The first weighing after that appears on the *Weight* page.
   Turn on *A new weighing* in Settings → Notifications for a message after each weighing.
+- **Object recognition**: from the `backend` folder, with the Python of `.venv`, run
+  `python -m pip install -e ".[vision]"` and then `python -m app.integrations.vision_setup`. The second one downloads
+  the [YOLOX-s](https://github.com/Megvii-BaseDetection/YOLOX) model (36 MB, Apache 2.0) to `<data folder>/models`
+  and checks it. The *Recognition* page then appears in the menu (reload the dashboard).
 - **Backups**: automatic every day in `<data folder>/backups` (last 14 kept); *Back up now* in Settings. To
   restore, stop the backend and copy a backup over `smarthome.db`.
 
@@ -656,7 +665,7 @@ backend/                 FastAPI backend (Python 3.11+)
                          presence, vacation, effects, usage, weather, scale, board health, backups, Telegram bot,
                          notifications
   app/persistence/       SQLite + migrations
-  app/integrations/      one-time cloud helpers (eWeLink key setup)
+  app/integrations/      one-time helpers (eWeLink key setup, model download), object recognition worker
   tests/                 pytest (fake provider lives only here)
 frontend/                React + TypeScript + Vite + Tailwind dashboard
 mcp_server/              MCP server (stdio) → backend REST API
@@ -733,6 +742,7 @@ cd frontend;    npm run dev      # http://127.0.0.1:5173
 - [x] Bluetooth bathroom scales (Eufy C20 verified; Xiaomi formats), weight card and chart, MCP `get_weight`
 - [x] Always-on hub on an Arduino UNO Q: secrets without a keyring, LAN access, start after a reboot
 - [x] New home page (lights first), board health card, install on a phone
+- [x] Object recognition in photos, on the hub itself
 - [x] Messages when everyone leaves or someone comes home; board readings, hours on and domain dates in the Telegram bot
 - [ ] Sensor-based automations on the UNO Q: clap switch, bedside button, motion and light sensors
 - [ ] More providers: Matter, …

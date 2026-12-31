@@ -18,6 +18,12 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Object recognition in photos (also needs: python -m app.integrations.vision_setup)
+vision = [
+    "numpy>=2",
+    "onnxruntime>=1.20",
+    "pillow>=11",
+]
 dev = [
     "pytest>=8",
     "pytest-asyncio>=0.24",

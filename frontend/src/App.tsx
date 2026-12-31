@@ -12,6 +12,7 @@ import { History } from "./pages/History";
 import { Login } from "./pages/Login";
 import { Scenes } from "./pages/Scenes";
 import { Settings } from "./pages/Settings";
+import { Vision } from "./pages/Vision";
 import { Weight } from "./pages/Weight";
 import { useAuth } from "./store/auth";
 
@@ -28,6 +29,7 @@ function SignedInApp() {
           <Route path="history" element={<History />} />
           <Route path="devices" element={<Devices />} />
           <Route path="weight" element={<Weight />} />
+          <Route path="vision" element={<Vision />} />
           <Route path="settings" element={<Settings />} />
           <Route path="*" element={<Dashboard />} />
         </Route>

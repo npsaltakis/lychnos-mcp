@@ -123,6 +123,12 @@ export interface SystemInfo {
 }
 
 /** Health of the computer Lychnos runs on (Linux only). */
+export interface VisionResult {
+  /** `label` is the English name; `box` is x, y, width, height as fractions of the photo. */
+  objects: { label: string; score: number; box: [number, number, number, number] }[];
+  seconds: number;
+}
+
 export interface HostStatus {
   available: boolean;
   model: string | null;

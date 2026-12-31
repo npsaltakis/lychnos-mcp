@@ -1,4 +1,4 @@
-import { CalendarClock, Cpu, House, LogOut, Scale, ScrollText, Settings, Sparkles } from "lucide-react";
+import { CalendarClock, Cpu, House, LogOut, Scale, ScanSearch, ScrollText, Settings, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import { api } from "../api/client";
@@ -14,6 +14,7 @@ const NAV: { to: string; label: MessageKey; short?: MessageKey; icon: typeof Hou
   { to: "/automations", label: "nav.automations", short: "nav.automationsShort", icon: CalendarClock, mobile: true },
   { to: "/devices", label: "nav.devices", icon: Cpu, mobile: false },
   { to: "/weight", label: "nav.weight", icon: Scale, mobile: true },
+  { to: "/vision", label: "nav.vision", icon: ScanSearch, mobile: false }, // on phones: in the header
   { to: "/log", label: "nav.log", icon: ScrollText, mobile: true },
   { to: "/settings", label: "nav.settings", icon: Settings, mobile: true },
 ];
@@ -68,7 +69,11 @@ export function Layout() {
   useEffect(() => {
     api.scale().then((s) => setHasScale(s.scales.length > 0)).catch(() => {});
   }, [weightVersion]);
-  const nav = NAV.filter((n) => n.to !== "/weight" || hasScale);
+  const [hasVision, setHasVision] = useState(false);
+  useEffect(() => {
+    api.vision().then((s) => setHasVision(s.available)).catch(() => {});
+  }, []);
+  const nav = NAV.filter((n) => (n.to !== "/weight" || hasScale) && (n.to !== "/vision" || hasVision));
   return (
     <div className="min-h-screen md:flex">
       <a
@@ -121,6 +126,18 @@ export function Layout() {
             <span className="font-semibold">Lychnos</span>
           </div>
           <div className="flex items-center gap-1">
+            {hasVision && (
+              <NavLink
+                to="/vision"
+                aria-label={t("nav.vision")}
+                title={t("nav.vision")}
+                className={({ isActive }) =>
+                  cx("inline-flex size-11 items-center justify-center rounded-xl", isActive ? "text-accent" : "text-muted")
+                }
+              >
+                <ScanSearch className="size-5" aria-hidden />
+              </NavLink>
+            )}
             <LanguageSwitch />
             <LogoutButton compact />
           </div>
