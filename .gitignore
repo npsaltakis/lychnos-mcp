@@ -15,3 +15,6 @@ logs/
 
 # Private phase notes (contain local network/device details)
 docs/PHASE*.md
+
+# Local notes
+/lychnos-kamera.html
